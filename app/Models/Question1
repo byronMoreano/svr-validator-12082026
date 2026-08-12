@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Crypt; 
+use Illuminate\Database\Eloquent\Casts\Attribute; 
+
+
+/**
+ * Representa un reactivo o pregunta de opción múltiple en el sistema.
+ * * Es la entidad central del proceso de creación y validación.
+ * * App\Models\Question
+ *
+ * (Propiedades de PHPDoc actualizadas para reflejar el cambio)
+ * @property int $id
+ * @property int $author_id
+ * @property string $stem
+ * @property string $status
+ * @property string|null $bibliography
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \App\Models\User $author
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, Option> $options
+ * @property-read int|null $options_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Validation> $validations
+ * @property-read int|null $validations_count
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\QuestionRevision> $revisions
+ * @property-read int|null $revisions_count
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question whereAuthorId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question whereBibliography($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question whereStatus($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question whereStem($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Question whereUpdatedAt($value)
+ * @mixin \Eloquent
+ */
+
+class Question extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'code',
+        'author_id',
+        'career_id',
+        'assigned_validator_id',
+        'tema',
+        'stem',
+        'bibliography',
+
+        // --- CAMBIO ---
+        // Se eliminan 'corregido_administrador' y 'comentario_administrador'
+        // ya que esta lógica ahora es manejada por la relación QuestionRevision.
+        // 'corregido_administrador', 
+        // 'comentario_administrador', 
+
+        'grado_dificultad',
+        'poder_discriminacion',
+        'status',
+        'revision_feedback',
+        'content_hash',
+        'corregido_administrador', 
+        'comentario_administrador',
+        'embedding_vector',
+        'validation_report',
+    ];
+
+    protected $casts = [
+
+        'embedding_vector' => 'array',
+        'validation_report' => 'array',
+        'corregido_administrador' => 'boolean',
+
+        'stem' => 'encrypted',
+        'bibliography' => 'encrypted',
+        // --- CAMBIO ---
+        // Se elimina el cast para 'corregido_administrador'
+        // 'corregido_administrador' => 'array', 
+
+    ];
+
+    public function options()
+    {
+        return $this->hasMany(Option::class);
+    }
+    
+    public function author()
+    {
+        return $this->belongsTo(User::class, 'author_id');
+    }
+
+    public function career()
+    {
+        return $this->belongsTo(Career::class);
+    }
+
+    public function assignedValidator()
+    {
+        return $this->belongsTo(User::class, 'assigned_validator_id');
+    }
+
+    // COMENTARIO: Nueva relación: una pregunta puede tener muchas validaciones
+    public function validations()
+    {
+        return $this->hasMany(Validation::class);
+    }
+
+    protected function stem(): Attribute
+    {
+        return Attribute::make(
+            get: fn (string $value) => $value ? Crypt::decryptString($value) : null,
+            set: fn (string $value) => $value ? Crypt::encryptString($value) : null,
+        );
+    }
+
+    protected function bibliography(): Attribute
+    {
+        return Attribute::make(
+            get: fn (string $value) => $value ? Crypt::decryptString($value) : null,
+            set: fn (string $value) => $value ? Crypt::encryptString($value) : null,
+        );
+    }
+
+    
+    /**
+     * Define la relación con las revisiones de la pregunta.
+     * Asumiendo que tienes un modelo Revision y una tabla 'revisions'.
+
+/* Aquí puedes añadir métodos adicionales para lógica de negocio específica,
+*/
+    public function correctOption(): ?Option{ return $this->options()->where('is_correct', true)->first();} 
+    public function assignedValidator1(){ return $this->belongsTo(User::class, 'assigned_validator_id'); }
+    public function career(): BelongsTo { return $this->belongsTo(Career::class); }
+
+    /**
+     * --- RELACIÓN MEJORADA ---
+     * Define la relación: Una pregunta tiene un historial de revisiones.
+     * Esta es ahora la única fuente de verdad para las correcciones.
+
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function revisions()
+    {
+
+        // Esto asume que tienes un modelo QuestionRevision y que tiene una foreign key 'question_id'
+        // Si tu modelo de revisiones se llama diferente (ej. QuestionRevision), ajústalo.
+        // También si la foreign key se llama diferente.
+        return $this->hasMany(QuestionRevision::class); 
+
+        // Ordena las revisiones de la más reciente a la más antigua por defecto.
+        return $this->hasMany(QuestionRevision::class)->latest();
+
+    }
+}
