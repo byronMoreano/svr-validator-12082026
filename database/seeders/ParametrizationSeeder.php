@@ -69,7 +69,7 @@ class ParametrizationSeeder extends Seeder
 
         $parameters->set(
             key: 'ai.gemini.model',
-            value: 'gemini-2.5-pro',
+            value: 'gemini-3.6-flash',
             type: 'string',
             category: 'ai.gemini',
             description:

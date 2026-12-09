@@ -1,58 +1,22 @@
 <?php
 
-// app/Models/Validation.php
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\Question;
+use Illuminate\Support\Facades\Crypt;
 
-/**
- * Representa una única sesión de validación para una pregunta,
- * realizada por un validador específico (ya sea humano o IA).
- * 
- * App\Models\Validation
- *
- * @property int $id
- * @property int $question_id
- * @property int $validator_id
- * @property string $status
- * @property \Illuminate\Support\Carbon|null $created_at
- * @property \Illuminate\Support\Carbon|null $updated_at
- * @property-read Question $question
- * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ValidationResponse> $responses
- * @property-read int|null $responses_count
- * @property-read \App\Models\User $validator
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation newModelQuery()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation newQuery()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation query()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation whereCreatedAt($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation whereId($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation whereQuestionId($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation whereStatus($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation whereUpdatedAt($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Validation whereValidatorId($value)
- * @mixin \Eloquent
- */
-class Validation extends Model
+class Question extends Model
 {
     use HasFactory;
 
-    /**
-     * Los atributos que se pueden asignar masivamente.
-     * Es crucial proteger las llaves foráneas para que no se
-     * puedan manipular directamente desde una solicitud HTTP.
-     *
-     * @var array<int, string>
-     */
     protected $fillable = [
         'code',
         'author_id',
         'career_id',
-        'question_id',
-        'validator_id',
         'assigned_validator_id',
         'tema',
         'stem',
@@ -64,77 +28,93 @@ class Validation extends Model
         'content_hash',
         'embedding_vector',
         'validation_report',
+        'corregido_administrador',
+        'comentario_administrador',
     ];
-    /**
-     * Los atributos que deben ser casteados a tipos nativos.
-     * Aunque 'status' es un enum en la BD, aquí lo tratamos como string.
-     *
-     * @var array<string, string>
-     */
+
     protected $casts = [
-        // No se necesitan casts especiales para los campos de esta tabla por ahora.
+        'embedding_vector' => 'array',
+        'validation_report' => 'array',
+        'corregido_administrador' => 'boolean',
     ];
 
-    // --- RELACIONES ELOQUENT ---
-
-    /**
-     *
-     * @return HasMany
-     */
     public function options(): HasMany
     {
         return $this->hasMany(Option::class);
     }
 
-    public function author()
+    public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
     }
 
-    public function career()
+    public function career(): BelongsTo
     {
         return $this->belongsTo(Career::class);
     }
 
-    public function assignedValidator()
+    public function assignedValidator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_validator_id');
     }
 
-    public function validations()
+    public function validations(): HasMany
     {
         return $this->hasMany(Validation::class);
     }
 
-    public function question(): BelongsTo
+    public function revisions(): HasMany
     {
-        // Esta relación permite hacer $validation->question para obtener la pregunta asociada.
-        return $this->belongsTo(Question::class);
+        return $this->hasMany(QuestionRevision::class)->latest();
     }
 
     /**
-     * Define la relación inversa: Una validación es realizada por un único usuario (validador).
-     *
-     * @return BelongsTo
+     * Todas las imágenes asociadas a la pregunta.
      */
-    public function validator(): BelongsTo
+    public function images(): HasMany
     {
-        // Esta relación permite hacer $validation->validator para obtener el usuario que validó.
-        // El segundo argumento 'validator_id' le dice a Laravel explícitamente qué
-        // columna de llave foránea usar, ya que el nombre 'validator' no sigue
-        // la convención estándar de 'user_id'.
-        return $this->belongsTo(User::class, 'validator_id');
+        return $this->hasMany(QuestionImage::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 
     /**
-     * Define la relación: Una validación tiene muchas respuestas a criterios.
-     *
-     * @return HasMany
+     * Imágenes que forman parte del enunciado.
      */
-    public function responses(): HasMany
+    public function stemImages(): HasMany
     {
-        // Esta es la relación que conecta esta validación con todas sus respuestas
-        // individuales a los criterios. Permite hacer $validation->responses.
-        return $this->hasMany(ValidationResponse::class);
+        return $this->hasMany(QuestionImage::class)
+            ->where('context', 'stem')
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    public function correctOption(): ?Option
+    {
+        return $this->options()
+            ->where('is_correct', true)
+            ->first();
+    }
+
+    protected function stem(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) =>
+                $value ? Crypt::decryptString($value) : null,
+
+            set: fn (?string $value) =>
+                $value ? Crypt::encryptString($value) : null,
+        );
+    }
+
+    protected function bibliography(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) =>
+                $value ? Crypt::decryptString($value) : null,
+
+            set: fn (?string $value) =>
+                $value ? Crypt::encryptString($value) : null,
+        );
     }
 }

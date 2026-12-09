@@ -4,21 +4,15 @@ namespace App\Services;
 
 use App\Models\Parametrization;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 
 class ParameterService
 {
-    private const CACHE_PREFIX = 'parametrization:';
-
-    /**
-     * Obtiene un parámetro y lo convierte según su tipo.
-     */
     public function get(
         string $key,
         mixed $default = null
     ): mixed {
         return Cache::rememberForever(
-            self::CACHE_PREFIX . $key,
+            "parametrization.{$key}",
             function () use ($key, $default) {
                 $parameter = Parametrization::query()
                     ->where('key', $key)
@@ -37,238 +31,139 @@ class ParameterService
         );
     }
 
-    /**
-     * Obtiene un string.
-     */
     public function string(
         string $key,
         ?string $default = null
     ): ?string {
-        $value = $this->get(
-            $key,
-            $default
-        );
+        $value = $this->get($key, $default);
 
-        return $value !== null
-            ? (string) $value
-            : null;
-    }
-
-    /**
-     * Obtiene un entero.
-     */
-    public function integer(
-        string $key,
-        int $default = 0
-    ): int {
-        return (int) $this->get(
-            $key,
-            $default
-        );
-    }
-
-    /**
-     * Obtiene un float.
-     */
-    public function float(
-        string $key,
-        float $default = 0.0
-    ): float {
-        return (float) $this->get(
-            $key,
-            $default
-        );
-    }
-
-    /**
-     * Obtiene un boolean.
-     */
-    public function boolean(
-        string $key,
-        bool $default = false
-    ): bool {
-        return (bool) $this->get(
-            $key,
-            $default
-        );
-    }
-
-    /**
-     * Obtiene un array JSON.
-     */
-    public function array(
-        string $key,
-        array $default = []
-    ): array {
-        $value = $this->get(
-            $key,
-            $default
-        );
-
-        return is_array($value)
-            ? $value
-            : $default;
-    }
-
-    /**
-     * Crea o actualiza un parámetro.
-     */
-    public function set(
-        string $key,
-        mixed $value,
-        string $type = 'string',
-        string $category = 'general',
-        ?string $description = null,
-        bool $editable = true,
-        bool $isActive = true
-    ): Parametrization {
-        $parameter = Parametrization::query()
-            ->updateOrCreate(
-                [
-                    'key' => $key,
-                ],
-                [
-                    'value' => $this->serializeValue(
-                        $value,
-                        $type
-                    ),
-                    'type' => $type,
-                    'category' => $category,
-                    'description' => $description,
-                    'editable' => $editable,
-                    'is_active' => $isActive,
-                ]
-            );
-
-        $this->forget($key);
-
-        Log::info(
-            'Parámetro actualizado.',
-            [
-                'key' => $key,
-                'category' => $category,
-            ]
-        );
-
-        return $parameter;
-    }
-
-    /**
-     * Invalida la caché de un parámetro.
-     */
-    public function forget(
-        string $key
-    ): void {
-        Cache::forget(
-            self::CACHE_PREFIX . $key
-        );
-    }
-
-    /**
-     * Limpia la caché de todos los parámetros.
-     */
-    public function clearAll(): void
-    {
-        Parametrization::query()
-            ->pluck('key')
-            ->each(
-                fn (string $key) =>
-                    $this->forget($key)
-            );
-    }
-
-    /**
-     * Convierte el valor almacenado al tipo solicitado.
-     */
-    private function castValue(
-        mixed $value,
-        string $type
-    ): mixed {
-        return match ($type) {
-            'integer' => (int) $value,
-
-            'float' => (float) $value,
-
-            'boolean' => filter_var(
-                $value,
-                FILTER_VALIDATE_BOOLEAN
-            ),
-
-            'json' => $this->decodeJson(
-                $value
-            ),
-
-            default => $value !== null
-                ? (string) $value
-                : null,
-        };
-    }
-
-    /**
-     * Serializa el valor antes de almacenarlo.
-     */
-    private function serializeValue(
-        mixed $value,
-        string $type
-    ): ?string {
         if ($value === null) {
             return null;
         }
 
-        return match ($type) {
-            'boolean' => $value
-                ? 'true'
-                : 'false',
+        return (string) $value;
+    }
 
-            'json' => json_encode(
+    public function integer(
+        string $key,
+        ?int $default = null
+    ): ?int {
+        $value = $this->get($key, $default);
+
+        if ($value === null) {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    public function boolean(
+        string $key,
+        bool $default = false
+    ): bool {
+        $value = $this->get($key, $default);
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        return filter_var(
+            $value,
+            FILTER_VALIDATE_BOOLEAN
+        );
+    }
+
+    public function array(
+        string $key,
+        array $default = []
+    ): array {
+        $value = $this->get($key, $default);
+
+        if (is_array($value)) {
+            return $value;
+        }
+
+        if (is_string($value)) {
+            $decoded = json_decode(
                 $value,
-                JSON_UNESCAPED_UNICODE
-                | JSON_UNESCAPED_SLASHES
-                | JSON_THROW_ON_ERROR
-            ),
+                true
+            );
 
-            default => (string) $value,
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
+        return $default;
+    }
+
+    public function forget(
+        string $key
+    ): void {
+        Cache::forget(
+            "parametrization.{$key}"
+        );
+    }
+
+    public function flush(): void
+    {
+        Cache::flush();
+    }
+
+    private function castValue(
+        mixed $value,
+        ?string $type
+    ): mixed {
+        return match (
+            mb_strtolower(
+                trim((string) $type)
+            )
+        ) {
+            'integer',
+            'int' =>
+                (int) $value,
+
+            'float',
+            'double',
+            'decimal' =>
+                (float) $value,
+
+            'boolean',
+            'bool' =>
+                filter_var(
+                    $value,
+                    FILTER_VALIDATE_BOOLEAN
+                ),
+
+            'array',
+            'json' =>
+                $this->decodeArray(
+                    $value
+                ),
+
+            default =>
+                $value,
         };
     }
 
-    /**
-     * Decodifica JSON de manera segura.
-     */
-    private function decodeJson(
+    private function decodeArray(
         mixed $value
     ): array {
-        if (
-            $value === null
-            || $value === ''
-        ) {
+        if (is_array($value)) {
+            return $value;
+        }
+
+        if (! is_string($value)) {
             return [];
         }
 
-        try {
-            $decoded = json_decode(
-                (string) $value,
-                true,
-                512,
-                JSON_THROW_ON_ERROR
-            );
+        $decoded = json_decode(
+            $value,
+            true
+        );
 
-            return is_array($decoded)
-                ? $decoded
-                : [];
-        } catch (\Throwable $exception) {
-            Log::error(
-                'Parámetro JSON inválido.',
-                [
-                    'value_length' =>
-                        mb_strlen(
-                            (string) $value
-                        ),
-                    'exception' =>
-                        $exception->getMessage(),
-                ]
-            );
-
-            return [];
-        }
+        return is_array($decoded)
+            ? $decoded
+            : [];
     }
 }

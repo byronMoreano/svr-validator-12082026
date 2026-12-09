@@ -112,11 +112,16 @@
 
             <!-- Footer Global -->
             <footer class="w-full bg-white border-t border-gray-200 shadow-inner mt-auto">
-                <div class="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8">
-                    <p class="text-center text-sm text-gray-500">
-                        © Derechos Reservados CACES - 2025 ->
-                    </p>
-                </div>
+                <!--div class="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8">
+                    <p class="text-center text-sm text-gray-500">© Derechos Reservados CACES - {{ now()->year }}</p>
+                </div -->
+                <p class="text-center text-sm text-gray-500">
+                        Desarrollado para el Consejo de Aseguramiento de la Calidad de la Educación Superior.
+                </p>
+                <p class="text-center text-sm text-gray-900">      
+                        &copy; Derechos Reservados CACES 
+                        {{ date('Y') }}.
+                </p>
             </footer>
         </div>
         @stack('scripts') 

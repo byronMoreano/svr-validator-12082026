@@ -7,17 +7,17 @@ use App\Models\Question;
 use App\Services\AiValidatorFactory;
 use App\Services\ParameterService;
 use App\Services\ValidationProcessorService;
-use Illuminate\Bus\Batch;
 use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use OpenAI\Exceptions\ErrorException;
+use OpenAI\Exceptions\RateLimitException;
 use RuntimeException;
 use Throwable;
 
@@ -29,81 +29,120 @@ class ValidateQuestionJob implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
+    /*
+    |--------------------------------------------------------------------------
+    | Configuración del Job
+    |--------------------------------------------------------------------------
+    */
+
     public int $tries = 10;
 
     public int $timeout = 600;
 
     public bool $failOnTimeout = true;
 
-    private const ALLOWED_STATUSES = [
-        'en_validacion_ai',
-        'en_validacion_comparativa',
-    ];
+    /*
+    |--------------------------------------------------------------------------
+    | Estados
+    |--------------------------------------------------------------------------
+    */
 
-    private const SUPPORTED_ENGINES = [
-        'chatgpt',
-        'gemini',
-    ];
+    private const STATUS_PROCESSING_AI = 'en_validacion_ai';
 
-    private const COMPARATIVE_ENGINE =
-        'comparative';
+    private const STATUS_PROCESSING_COMPARATIVE = 'en_validacion_comparativa';
 
+    private const STATUS_SUCCESS_AI = 'revisado_por_ai';
+
+    private const STATUS_SUCCESS_COMPARATIVE = 'revisado_comparativo';
+
+    private const STATUS_ERROR_AI = 'error_validacion_ai';
+
+    /*
+    |--------------------------------------------------------------------------
+    | Motores
+    |--------------------------------------------------------------------------
+    */
+
+    private const ENGINE_CHATGPT = 'chatgpt';
+
+    private const ENGINE_GEMINI = 'gemini';
+
+    private const ENGINE_COMPARATIVE = 'comparative';
+
+    /*
+    |--------------------------------------------------------------------------
+    | Datos serializados
+    |--------------------------------------------------------------------------
+    */
+
+    public int $questionId;
+
+    public string $engine;
+
+    public ?int $promptId;
+
+    public bool $deferFinalization;
+
+    /**
+     * Crear Job.
+     */
     public function __construct(
-        public readonly int $questionId,
-        public readonly string $engine,
-        public readonly ?int $promptId = null,
-
-        /**
-         * TRUE:
-         *
-         * Este Job pertenece a un grupo de validaciones de la MISMA pregunta.
-         * Solo debe persistir.
-         *
-         * FALSE:
-         *
-         * Este Job es responsable también de finalizar la pregunta.
-         */
-        public readonly bool $deferFinalization = false
+        int $questionId,
+        string $engine,
+        ?int $promptId = null,
+        bool $deferFinalization = false
     ) {
-        $this->onQueue(
-            $this->resolveQueueName()
+        $this->questionId = $questionId;
+
+        $this->engine = $this->normalizeEngine(
+            $engine
         );
+
+        $this->promptId = $promptId;
+
+        $this->deferFinalization = $deferFinalization;
+
+        /*
+        |--------------------------------------------------------------------------
+        | Cola parametrizada
+        |--------------------------------------------------------------------------
+        */
+
+        try {
+            $queue = app(ParameterService::class)
+                ->string(
+                    'ai.queue',
+                    'high'
+                );
+
+            $queue = trim($queue);
+
+            $this->onQueue(
+                $queue !== ''
+                    ? $queue
+                    : 'high'
+            );
+        } catch (Throwable $e) {
+            $this->onQueue('high');
+
+            Log::warning(
+                'No fue posible obtener ai.queue desde parametrización.',
+                [
+                    'question_id' => $this->questionId,
+                    'engine' => $this->engine,
+                    'message' => $e->getMessage(),
+                ]
+            );
+        }
     }
 
+    /**
+     * Ejecutar Job.
+     */
     public function handle(
         AiValidatorFactory $validatorFactory,
         ValidationProcessorService $processor
     ): void {
-        $engine = $this->normalizeEngine(
-            $this->engine
-        );
-
-        Log::info(
-            'ValidateQuestionJob iniciado.',
-            [
-                'job_id' =>
-                    $this->job?->getJobId(),
-
-                'question_id' =>
-                    $this->questionId,
-
-                'engine' =>
-                    $engine,
-
-                'prompt_id' =>
-                    $this->promptId,
-
-                'defer_finalization' =>
-                    $this->deferFinalization,
-
-                'attempt' =>
-                    $this->attempts(),
-
-                'batch_id' =>
-                    $this->batch()?->id,
-            ]
-        );
-
         /*
         |--------------------------------------------------------------------------
         | Batch cancelado
@@ -115,9 +154,10 @@ class ValidateQuestionJob implements ShouldQueue
             && $this->batch()->cancelled()
         ) {
             Log::warning(
-                'Job ignorado porque el Batch está cancelado.',
+                'ValidateQuestionJob cancelado porque el Batch está cancelado.',
                 [
                     'question_id' => $this->questionId,
+                    'engine' => $this->engine,
                     'batch_id' => $this->batch()?->id,
                 ]
             );
@@ -127,136 +167,346 @@ class ValidateQuestionJob implements ShouldQueue
 
         /*
         |--------------------------------------------------------------------------
-        | Pregunta
+        | Cargar pregunta
         |--------------------------------------------------------------------------
         */
 
         $question = Question::query()
-            ->with([
-                'options',
-                'author',
-                'career',
-            ])
-            ->findOrFail(
+            ->find(
                 $this->questionId
             );
 
-        /*
-        |--------------------------------------------------------------------------
-        | Estado
-        |--------------------------------------------------------------------------
-        */
-
-        if (
-            ! in_array(
-                $question->status,
-                self::ALLOWED_STATUSES,
-                true
-            )
-        ) {
-            Log::warning(
-                'Job omitido por estado no permitido.',
+        if ($question === null) {
+            Log::error(
+                'ValidateQuestionJob no encontró la pregunta.',
                 [
-                    'question_id' => $question->id,
-                    'status' => $question->status,
-                    'engine' => $engine,
+                    'question_id' => $this->questionId,
+                    'engine' => $this->engine,
                 ]
             );
 
             return;
         }
 
+        Log::info(
+            'ValidateQuestionJob iniciado.',
+            [
+                'job_id' => $this->job?->getJobId(),
+                'question_id' => $question->id,
+                'engine' => $this->engine,
+                'prompt_id' => $this->promptId,
+                'defer_finalization' => $this->deferFinalization,
+                'attempt' => $this->attempts(),
+                'batch_id' => $this->batch()?->id,
+            ]
+        );
+
         /*
         |--------------------------------------------------------------------------
-        | Comparative
+        | Verificar estado
         |--------------------------------------------------------------------------
         */
 
         if (
-            $engine ===
-            self::COMPARATIVE_ENGINE
-        ) {
-            $this->dispatchComparativeValidation(
+            !$this->questionCanBeProcessed(
                 $question
+            )
+        ) {
+            Log::warning(
+                'ValidateQuestionJob detenido por estado no procesable.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $this->engine,
+                    'status' => $question->status,
+                ]
             );
+
+            return;
+        }
+
+        try {
+            /*
+            |--------------------------------------------------------------------------
+            | Validación comparativa
+            |--------------------------------------------------------------------------
+            */
+
+            if (
+                $this->engine ===
+                self::ENGINE_COMPARATIVE
+            ) {
+                $this->dispatchComparativeValidation(
+                    $question
+                );
+
+                return;
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Validación individual
+            |--------------------------------------------------------------------------
+            */
+
+            $this->validateIndividualEngine(
+                $question,
+                $this->engine,
+                $validatorFactory,
+                $processor
+            );
+
+            Log::info(
+                'ValidateQuestionJob finalizado correctamente.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $this->engine,
+                    'attempt' => $this->attempts(),
+                    'defer_finalization' =>
+                        $this->deferFinalization,
+                ]
+            );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | OpenAI Rate Limit
+        |--------------------------------------------------------------------------
+        */
+
+        catch (RateLimitException $e) {
+            Log::warning(
+                'OpenAI Rate Limit alcanzado. Se reintentará.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $this->engine,
+                    'attempt' => $this->attempts(),
+                    'max_attempts' => $this->tries,
+                    'message' => $e->getMessage(),
+                ]
+            );
+
+            throw $e;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | OpenAI ErrorException
+        |--------------------------------------------------------------------------
+        */
+
+        catch (ErrorException $e) {
+            if (
+                $this->engine === self::ENGINE_CHATGPT
+                && $this->isNonRetryableOpenAiError($e)
+            ) {
+                Log::error(
+                    'Error OpenAI no reintentable.',
+                    [
+                        'question_id' => $question->id,
+                        'engine' => $this->engine,
+                        'attempt' => $this->attempts(),
+                        'exception' => get_class($e),
+                        'message' => $e->getMessage(),
+                    ]
+                );
+
+                $this->markQuestionAsFailed(
+                    $question,
+                    $e
+                );
+
+                $this->fail($e);
+
+                return;
+            }
+
+            Log::warning(
+                'Error OpenAI considerado reintentable.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $this->engine,
+                    'attempt' => $this->attempts(),
+                    'message' => $e->getMessage(),
+                ]
+            );
+
+            throw $e;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Errores de programación/configuración
+        |--------------------------------------------------------------------------
+        */
+
+        catch (
+            InvalidArgumentException |
+            RuntimeException $e
+        ) {
+            Log::error(
+                'Error no reintentable de configuración en validación IA.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $this->engine,
+                    'attempt' => $this->attempts(),
+                    'exception' => get_class($e),
+                    'message' => $e->getMessage(),
+                ]
+            );
+
+            $this->markQuestionAsFailed(
+                $question,
+                $e
+            );
+
+            $this->fail($e);
 
             return;
         }
 
         /*
         |--------------------------------------------------------------------------
-        | Motor individual
+        | Gemini y resto de excepciones
         |--------------------------------------------------------------------------
         */
 
-        $this->validateIndividualEngine(
-            question: $question,
-            engine: $engine,
-            validatorFactory: $validatorFactory,
-            processor: $processor
-        );
+        catch (Throwable $e) {
+            /*
+            |--------------------------------------------------------------------------
+            | Gemini
+            |--------------------------------------------------------------------------
+            */
+
+            if (
+                $this->engine ===
+                self::ENGINE_GEMINI
+            ) {
+                /*
+                |--------------------------------------------------------------------------
+                | Gemini: error transitorio
+                |--------------------------------------------------------------------------
+                */
+
+                if (
+                    $this->isRetryableGeminiError(
+                        $e
+                    )
+                ) {
+                    Log::warning(
+                        'Error Gemini transitorio. Se aplicará retry/backoff.',
+                        [
+                            'question_id' => $question->id,
+                            'engine' => $this->engine,
+                            'attempt' => $this->attempts(),
+                            'max_attempts' => $this->tries,
+                            'exception' => get_class($e),
+                            'message' => $e->getMessage(),
+                        ]
+                    );
+
+                    throw $e;
+                }
+
+                /*
+                |--------------------------------------------------------------------------
+                | Gemini: error definitivo
+                |--------------------------------------------------------------------------
+                */
+
+                if (
+                    $this->isNonRetryableGeminiError(
+                        $e
+                    )
+                ) {
+                    Log::error(
+                        'Error Gemini no reintentable.',
+                        [
+                            'question_id' => $question->id,
+                            'engine' => $this->engine,
+                            'attempt' => $this->attempts(),
+                            'exception' => get_class($e),
+                            'message' => $e->getMessage(),
+                        ]
+                    );
+
+                    $this->markQuestionAsFailed(
+                        $question,
+                        $e
+                    );
+
+                    $this->fail($e);
+
+                    return;
+                }
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Otros errores
+            |--------------------------------------------------------------------------
+            */
+
+            Log::error(
+                'Error durante ValidateQuestionJob.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $this->engine,
+                    'attempt' => $this->attempts(),
+                    'exception' => get_class($e),
+                    'message' => $e->getMessage(),
+                ]
+            );
+
+            /*
+             * Laravel realizará retry según:
+             *
+             * tries
+             * backoff()
+             */
+            throw $e;
+        }
     }
 
+    /**
+     * Ejecutar proveedor individual.
+     */
     private function validateIndividualEngine(
         Question $question,
         string $engine,
         AiValidatorFactory $validatorFactory,
         ValidationProcessorService $processor
     ): void {
-        $this->assertSupportedIndividualEngine(
-            $engine
-        );
-
-        /*
-        |--------------------------------------------------------------------------
-        | Evitar validación duplicada
-        |--------------------------------------------------------------------------
-        */
-
-        if (
-            $this->alreadyValidated(
-                question: $question,
-                engine: $engine,
-                promptId: $this->promptId
-            )
-        ) {
-            Log::warning(
-                'Validación duplicada omitida.',
-                [
-                    'question_id' => $question->id,
-                    'engine' => $engine,
-                    'prompt_id' => $this->promptId,
-                ]
-            );
-
-            return;
-        }
-
         /*
         |--------------------------------------------------------------------------
         | Criterios
         |--------------------------------------------------------------------------
         */
 
-        $criteria =
-            $this->activeCriteria();
+        $criteria = Criterion::query()
+            ->where(
+                'is_active',
+                true
+            )
+            ->orderBy('category')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
 
         if ($criteria->isEmpty()) {
             throw new RuntimeException(
-                'No existen criterios activos para ejecutar la validación IA.'
+                'No existen criterios activos para realizar la validación IA.'
             );
         }
 
         /*
         |--------------------------------------------------------------------------
-        | Proveedor
+        | Resolver proveedor
         |--------------------------------------------------------------------------
         */
 
-        $validator =
-            $validatorFactory->make(
-                $engine
-            );
+        $validator = $validatorFactory->make(
+            $engine
+        );
 
         Log::info(
             'Ejecutando proveedor de IA.',
@@ -268,53 +518,56 @@ class ValidateQuestionJob implements ShouldQueue
             ]
         );
 
-        $jsonResponse =
-            $validator->validate(
-                question: $question,
-                promptId: $this->promptId,
-                criteriaBatch: $criteria
-            );
+        /*
+        |--------------------------------------------------------------------------
+        | Ejecutar proveedor
+        |--------------------------------------------------------------------------
+        */
+
+        $response = $validator->validate(
+            $question,
+            $this->promptId,
+            $criteria
+        );
 
         if (
-            trim(
-                $jsonResponse
-            ) === ''
+            !is_string($response)
+            || trim($response) === ''
         ) {
             throw new RuntimeException(
-                "El motor {$this->displayEngineName($engine)} "
-                . 'devolvió una respuesta vacía.'
+                "El motor {$engine} devolvió una respuesta vacía."
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Persistencia
-        |--------------------------------------------------------------------------
-        |
-        | deferFinalization:
-        |
-        | FALSE → guarda + finaliza
-        | TRUE  → solamente guarda
-        */
-
-        $processor->process(
-            question: $question,
-            jsonResponse: $jsonResponse,
-            engineName:
-                $this->displayEngineName(
-                    $engine
-                ),
-            promptId: $this->promptId,
-            finalizeImmediately:
-                ! $this->deferFinalization
-        );
-
         Log::info(
-            'ValidateQuestionJob completado.',
+            'Proveedor IA respondió correctamente.',
             [
                 'question_id' => $question->id,
                 'engine' => $engine,
-                'prompt_id' => $this->promptId,
+                'response_length' =>
+                    mb_strlen($response),
+            ]
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Persistir respuesta
+        |--------------------------------------------------------------------------
+        */
+
+        $processor->process(
+            $question,
+            $response,
+            $engine,
+            $this->promptId,
+            !$this->deferFinalization
+        );
+
+        Log::info(
+            'Respuesta IA procesada correctamente.',
+            [
+                'question_id' => $question->id,
+                'engine' => $engine,
                 'defer_finalization' =>
                     $this->deferFinalization,
             ]
@@ -322,365 +575,381 @@ class ValidateQuestionJob implements ShouldQueue
     }
 
     /**
-     * Construye el Batch comparativo.
-     *
-     * La finalización NO ocurre dentro de los Jobs hijos.
-     *
-     * Laravel ejecutará then() únicamente cuando todos los Jobs hayan
-     * terminado satisfactoriamente.
+     * Crear Batch comparativo.
      */
     private function dispatchComparativeValidation(
         Question $question
     ): void {
-        if ($this->batch() !== null) {
-            throw new RuntimeException(
-                'No se puede iniciar una validación comparativa '
-                . 'desde un Job que ya pertenece a un Batch.'
-            );
-        }
+        $questionId = $question->id;
 
-        /*
-        |--------------------------------------------------------------------------
-        | Estado
-        |--------------------------------------------------------------------------
-        */
+        $chatGptJob = new self(
+            questionId: $questionId,
+            engine: self::ENGINE_CHATGPT,
+            promptId: $this->promptId,
+            deferFinalization: true
+        );
 
-        if (
-            $question->status
-            !== 'en_validacion_comparativa'
-        ) {
-            $question->update([
-                'status' =>
-                    'en_validacion_comparativa',
-            ]);
-        }
+        $geminiJob = new self(
+            questionId: $questionId,
+            engine: self::ENGINE_GEMINI,
+            promptId: $this->promptId,
+            deferFinalization: true
+        );
 
-        /*
-        |--------------------------------------------------------------------------
-        | Crear solamente Jobs pendientes
-        |--------------------------------------------------------------------------
-        */
-
-        $jobs = collect(
-            self::SUPPORTED_ENGINES
-        )
-            ->reject(
-                fn (string $engine): bool =>
-                    $this->alreadyValidated(
-                        question: $question,
-                        engine: $engine,
-                        promptId: $this->promptId
-                    )
-            )
-            ->map(
-                fn (string $engine): self =>
-                    new self(
-                        questionId:
-                            $question->id,
-
-                        engine:
-                            $engine,
-
-                        promptId:
-                            $this->promptId,
-
-                        deferFinalization:
-                            true
-                    )
-            )
-            ->values()
-            ->all();
-
-        /*
-        |--------------------------------------------------------------------------
-        | Ambos resultados ya existen
-        |--------------------------------------------------------------------------
-        */
-
-        if ($jobs === []) {
-            Log::info(
-                'La comparación ya dispone de ambas validaciones. '
-                . 'Se despacha únicamente el finalizador.',
-                [
-                    'question_id' => $question->id,
-                    'prompt_id' => $this->promptId,
-                ]
-            );
-
-            FinalizeQuestionValidationJob::dispatch(
-                questionId: $question->id,
-                engineName: 'ChatGPT + Gemini',
-                successful: true,
-                finalStatus: 'revisado_comparativo'
-            );
-
-            return;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | No usar $this dentro de callbacks
-        |--------------------------------------------------------------------------
-        */
-
-        $questionId =
-            $question->id;
-
-        $queueName =
-            $this->resolveQueueName();
-
-        /*
-        |--------------------------------------------------------------------------
-        | Batch
-        |--------------------------------------------------------------------------
-        */
-
-        $batch = Bus::batch(
-            $jobs
-        )
+        Bus::batch([
+            $chatGptJob,
+            $geminiJob,
+        ])
             ->name(
-                "Validación comparativa - Pregunta #{$questionId}"
-            )
-            ->onQueue(
-                $queueName
+                'Comparative Validation for Q: '
+                . $questionId
             )
 
             /*
-            |--------------------------------------------------------------------------
-            | TODOS finalizaron correctamente
-            |--------------------------------------------------------------------------
-            */
-
+             * Solo se ejecuta si ambos proveedores
+             * terminan correctamente.
+             */
             ->then(
-                function (
-                    Batch $batch
-                ) use (
+                function () use (
                     $questionId
                 ): void {
                     FinalizeQuestionValidationJob::dispatch(
-                        questionId:
-                            $questionId,
-
+                        questionId: $questionId,
                         engineName:
-                            'ChatGPT + Gemini',
-
-                        successful:
-                            true,
-
+                            self::ENGINE_COMPARATIVE,
+                        successful: true,
                         finalStatus:
-                            'revisado_comparativo'
+                            self::STATUS_SUCCESS_COMPARATIVE,
+                        errorMessage: null
                     );
                 }
             )
 
             /*
-            |--------------------------------------------------------------------------
-            | Alguno falló definitivamente
-            |--------------------------------------------------------------------------
-            */
-
+             * Si cualquiera falla definitivamente.
+             */
             ->catch(
                 function (
-                    Batch $batch,
-                    Throwable $exception
+                    $batch,
+                    Throwable $e
                 ) use (
                     $questionId
                 ): void {
                     FinalizeQuestionValidationJob::dispatch(
-                        questionId:
-                            $questionId,
-
+                        questionId: $questionId,
                         engineName:
-                            'ChatGPT + Gemini',
-
-                        successful:
-                            false,
-
-                        finalStatus:
-                            null,
-
+                            self::ENGINE_COMPARATIVE,
+                        successful: false,
+                        finalStatus: null,
                         errorMessage:
-                            $exception->getMessage()
+                            $e->getMessage()
                     );
                 }
             )
+
             ->dispatch();
 
         Log::info(
-            'Batch comparativo despachado.',
+            'Batch de validación comparativa creado.',
             [
                 'question_id' => $questionId,
-                'batch_id' => $batch->id,
-                'jobs_count' => count($jobs),
                 'prompt_id' => $this->promptId,
             ]
         );
     }
 
     /**
-     * @return Collection<int, Criterion>
+     * Verificar estado válido.
      */
-    private function activeCriteria(): Collection
-    {
-        return Criterion::query()
-            ->where(
-                'is_active',
+    private function questionCanBeProcessed(
+        Question $question
+    ): bool {
+        /*
+         * Job padre comparativo.
+         */
+        if (
+            $this->engine ===
+            self::ENGINE_COMPARATIVE
+        ) {
+            return $question->status ===
+                self::STATUS_PROCESSING_COMPARATIVE;
+        }
+
+        /*
+         * Hijos de Batch:
+         *
+         * - ChatGPT
+         * - Gemini
+         *
+         * pueden ejecutarse mientras la pregunta esté
+         * en estado comparativo.
+         */
+        if ($this->deferFinalization) {
+            return in_array(
+                $question->status,
+                [
+                    self::STATUS_PROCESSING_AI,
+                    self::STATUS_PROCESSING_COMPARATIVE,
+                ],
                 true
-            )
-            ->orderBy(
-                'sort_order'
-            )
-            ->orderBy(
-                'id'
-            )
-            ->get();
+            );
+        }
+
+        return $question->status ===
+            self::STATUS_PROCESSING_AI;
     }
 
     /**
-     * Evita procesar dos veces:
-     *
-     * question_id
-     * +
-     * ai_engine
-     * +
-     * prompt_id
+     * Detectar errores OpenAI definitivos.
      */
-    private function alreadyValidated(
-        Question $question,
-        string $engine,
-        ?int $promptId
+    private function isNonRetryableOpenAiError(
+        Throwable $e
     ): bool {
-        $engineName =
-            $this->displayEngineName(
-                $engine
-            );
+        $message = mb_strtolower(
+            $e->getMessage()
+        );
 
-        $query = $question
-            ->validations()
-            ->where(
-                'status',
-                'completado'
-            )
-            ->whereRaw(
-                'LOWER(ai_engine) = ?',
-                [
-                    mb_strtolower(
-                        $engineName
+        $patterns = [
+            'incorrect api key',
+            'invalid api key',
+            'invalid_api_key',
+            'authentication',
+            'unauthorized',
+            'invalid project id',
+            'invalid project',
+            'project id',
+            'model not found',
+            'does not exist',
+            'unsupported model',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (
+                str_contains(
+                    $message,
+                    $pattern
+                )
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Detectar errores Gemini transitorios.
+     */
+    private function isRetryableGeminiError(
+        Throwable $e
+    ): bool {
+        $message = mb_strtolower(
+            $e->getMessage()
+        );
+
+        $patterns = [
+            /*
+             * Límites.
+             */
+            'rate limit',
+            'rate_limit',
+            'too many requests',
+            'resource_exhausted',
+            'resource exhausted',
+            'quota temporarily',
+            '429',
+
+            /*
+             * Servicio.
+             */
+            'service unavailable',
+            'temporarily unavailable',
+            'unavailable',
+            'internal server error',
+            'internal error',
+            'bad gateway',
+            'gateway timeout',
+
+            /*
+             * HTTP.
+             */
+            '500',
+            '502',
+            '503',
+            '504',
+
+            /*
+             * Red.
+             */
+            'timeout',
+            'timed out',
+            'connection timeout',
+            'connection reset',
+            'connection refused',
+            'network error',
+            'network',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (
+                str_contains(
+                    $message,
+                    $pattern
+                )
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Detectar errores Gemini definitivos.
+     */
+    private function isNonRetryableGeminiError(
+        Throwable $e
+    ): bool {
+        $message = mb_strtolower(
+            $e->getMessage()
+        );
+
+        $patterns = [
+            /*
+             * Autenticación.
+             */
+            'api key not valid',
+            'api key invalid',
+            'invalid api key',
+            'invalid_api_key',
+            'unauthenticated',
+            'authentication',
+            'unauthorized',
+
+            /*
+             * Permisos.
+             */
+            'permission denied',
+            'permission_denied',
+            'forbidden',
+
+            /*
+             * Modelo.
+             */
+            'model not found',
+            'unsupported model',
+            'model does not exist',
+
+            /*
+             * Request inválido.
+             */
+            'invalid argument',
+            'invalid_argument',
+            'invalid request',
+
+            /*
+             * Configuración/billing.
+             */
+            'billing disabled',
+            'billing account',
+            'project not found',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (
+                str_contains(
+                    $message,
+                    $pattern
+                )
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Cambiar pregunta a error.
+     */
+    private function markQuestionAsFailed(
+        Question $question,
+        Throwable $exception
+    ): void {
+        /*
+         * Los Jobs hijos de un Batch NO son propietarios
+         * del estado final.
+         *
+         * El FinalizeQuestionValidationJob será responsable.
+         */
+        if ($this->deferFinalization) {
+            return;
+        }
+
+        try {
+            $question->refresh();
+
+            if (
+                !in_array(
+                    $question->status,
+                    [
+                        self::STATUS_PROCESSING_AI,
+                        self::STATUS_PROCESSING_COMPARATIVE,
+                    ],
+                    true
+                )
+            ) {
+                return;
+            }
+
+            $question->update([
+                'status' =>
+                    self::STATUS_ERROR_AI,
+
+                'revision_feedback' =>
+                    mb_substr(
+                        $exception->getMessage(),
+                        0,
+                        2000
                     ),
+            ]);
+
+            Log::warning(
+                'Pregunta movida a error_validacion_ai.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $this->engine,
+                    'exception' =>
+                        get_class($exception),
+                    'message' =>
+                        $exception->getMessage(),
                 ]
             );
+        } catch (Throwable $stateException) {
+            Log::critical(
+                'No fue posible actualizar el estado después del fallo IA.',
+                [
+                    'question_id' =>
+                        $this->questionId,
 
-        if ($promptId === null) {
-            $query->whereNull(
-                'prompt_id'
-            );
-        } else {
-            $query->where(
-                'prompt_id',
-                $promptId
-            );
-        }
+                    'engine' =>
+                        $this->engine,
 
-        return $query->exists();
-    }
+                    'original_exception' =>
+                        $exception->getMessage(),
 
-    private function assertSupportedIndividualEngine(
-        string $engine
-    ): void {
-        if (
-            ! in_array(
-                $engine,
-                self::SUPPORTED_ENGINES,
-                true
-            )
-        ) {
-            throw new InvalidArgumentException(
-                "Motor IA no soportado: {$engine}."
+                    'state_exception' =>
+                        $stateException->getMessage(),
+                ]
             );
         }
-    }
-
-    private function normalizeEngine(
-        string $engine
-    ): string {
-        return match (
-            mb_strtolower(
-                trim($engine)
-            )
-        ) {
-            'chatgpt',
-            'openai',
-            'gpt',
-            'gpt-4o',
-            'gpt4o' =>
-                'chatgpt',
-
-            'gemini',
-            'google gemini',
-            'gemini-pro',
-            'gemini-2.5-pro',
-            'gemini-2.5-flash' =>
-                'gemini',
-
-            'comparative',
-            'comparativo' =>
-                self::COMPARATIVE_ENGINE,
-
-            default =>
-                throw new InvalidArgumentException(
-                    "Motor IA no soportado: {$engine}."
-                ),
-        };
-    }
-
-    private function displayEngineName(
-        string $engine
-    ): string {
-        return match ($engine) {
-            'chatgpt' =>
-                'ChatGPT',
-
-            'gemini' =>
-                'Gemini',
-
-            self::COMPARATIVE_ENGINE =>
-                'ChatGPT + Gemini',
-
-            default =>
-                throw new InvalidArgumentException(
-                    "Motor desconocido: {$engine}."
-                ),
-        };
     }
 
     /**
-     * Reintentos parametrizados.
+     * Política de reintentos.
      */
     public function backoff(): array
     {
-        try {
-            $backoff = app(
-                ParameterService::class
-            )->array(
-                'ai.backoff',
-                [
-                    60,
-                    300,
-                    600,
-                    900,
-                ]
-            );
-
-            if ($backoff !== []) {
-                return array_map(
-                    'intval',
-                    $backoff
-                );
-            }
-        } catch (Throwable) {
-            //
-        }
-
         return [
             60,
             300,
@@ -689,47 +958,20 @@ class ValidateQuestionJob implements ShouldQueue
         ];
     }
 
-    public function tags(): array
-    {
-        return [
-            'ai-validation',
-
-            "question:{$this->questionId}",
-
-            "engine:{$this->engine}",
-
-            'prompt:'
-                . (
-                    $this->promptId
-                    ?? 'default'
-                ),
-
-            'defer-finalization:'
-                . (
-                    $this->deferFinalization
-                    ? 'yes'
-                    : 'no'
-                ),
-        ];
-    }
-
     /**
-     * Se ejecuta solamente cuando el Job agotó sus reintentos.
+     * Ejecución cuando el Job agota sus intentos.
      */
     public function failed(
         Throwable $exception
     ): void {
-        $engineName =
-            $this->safeEngineName();
-
-        Log::critical(
-            'ValidateQuestionJob falló permanentemente.',
+        Log::error(
+            'ValidateQuestionJob falló definitivamente.',
             [
                 'question_id' =>
                     $this->questionId,
 
                 'engine' =>
-                    $engineName,
+                    $this->engine,
 
                 'prompt_id' =>
                     $this->promptId,
@@ -737,127 +979,78 @@ class ValidateQuestionJob implements ShouldQueue
                 'defer_finalization' =>
                     $this->deferFinalization,
 
-                'batch_id' =>
-                    $this->batch()?->id,
+                'exception' =>
+                    get_class($exception),
 
-                'exception_class' =>
-                    $exception::class,
-
-                'exception_message' =>
+                'message' =>
                     $exception->getMessage(),
             ]
         );
 
         /*
-        |--------------------------------------------------------------------------
-        | Job agrupado
-        |--------------------------------------------------------------------------
-        |
-        | NO cambiamos estado.
-        |
-        | Bus::batch()->catch() es responsable de finalizar el fallo.
-        */
-
-        if (
-            $this->deferFinalization
-            && $this->batch() !== null
-        ) {
+         * Un Job hijo de Batch no modifica el estado
+         * directamente.
+         */
+        if ($this->deferFinalization) {
             return;
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Job individual
-        |--------------------------------------------------------------------------
-        */
-
         $question = Question::query()
-            ->with(
-                'author'
-            )
             ->find(
                 $this->questionId
             );
 
         if ($question === null) {
-            Log::error(
-                'No se encontró la pregunta al procesar fallo.',
-                [
-                    'question_id' =>
-                        $this->questionId,
-                ]
-            );
-
             return;
         }
 
-        try {
-            app(
-                ValidationProcessorService::class
-            )->processFailure(
-                question: $question,
-                engineName: $engineName,
-                exception: $exception
-            );
-        } catch (Throwable $failureException) {
-            Log::emergency(
-                'Falló también el procesamiento del error de IA.',
-                [
-                    'question_id' =>
-                        $this->questionId,
-
-                    'original_exception' =>
-                        $exception->getMessage(),
-
-                    'failure_exception_class' =>
-                        $failureException::class,
-
-                    'failure_exception_message' =>
-                        $failureException->getMessage(),
-                ]
-            );
-        }
+        $this->markQuestionAsFailed(
+            $question,
+            $exception
+        );
     }
 
-    private function safeEngineName(): string
-    {
-        try {
-            return $this->displayEngineName(
-                $this->normalizeEngine(
-                    $this->engine
-                )
-            );
-        } catch (Throwable) {
-            return trim(
-                $this->engine
-            ) !== ''
-                ? trim($this->engine)
-                : 'Motor IA desconocido';
-        }
-    }
+    /**
+     * Normalizar motor.
+     */
+    private function normalizeEngine(
+        string $engine
+    ): string {
+        $engine = mb_strtolower(
+            trim($engine)
+        );
 
-    private function resolveQueueName(): string
-    {
-        try {
-            $queue = app(
-                ParameterService::class
-            )->string(
-                'ai.queue',
-                'high'
-            );
+        return match ($engine) {
+            /*
+             * OpenAI.
+             */
+            'chatgpt',
+            'chat-gpt',
+            'openai',
+            'gpt'
+                => self::ENGINE_CHATGPT,
 
-            if (
-                $queue !== null
-                && trim($queue) !== ''
-            ) {
-                return trim(
-                    $queue
-                );
-            }
-        } catch (Throwable) {
-            //
-        }
+            /*
+             * Gemini.
+             */
+            'gemini',
+            'google',
+            'google-gemini'
+                => self::ENGINE_GEMINI,
 
-        return 'high';
+            /*
+             * Comparativa.
+             */
+            'comparative',
+            'comparativa',
+            'comparativo',
+            'comparison'
+                => self::ENGINE_COMPARATIVE,
+
+            default =>
+                throw new InvalidArgumentException(
+                    "Motor de IA no soportado: {$engine}"
+                ),
+        };
     }
 }

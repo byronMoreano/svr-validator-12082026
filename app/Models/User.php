@@ -180,7 +180,15 @@ class User extends Authenticatable
     {
         // El segundo argumento 'validator_id' es la llave foránea en la tabla 'validations'.
         return $this->hasMany(Validation::class, 'validator_id');
-    }  
+    }
+
+    /**
+     * Prompts propuestos por el usuario.
+     */
+    public function prompts(): HasMany
+    {
+        return $this->hasMany(Prompt::class, 'owner_id');
+    }
         
     public function career(): BelongsTo { return $this->belongsTo(Career::class); }
 }

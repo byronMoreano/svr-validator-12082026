@@ -8,6 +8,7 @@ use App\Models\Question;
 use App\Models\User;
 use App\Services\AiModelHealthService;
 use App\Services\QuestionCodeGeneratorService;
+use App\Services\QuestionImageService;
 use App\Services\QuestionVersioningService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
@@ -429,7 +430,8 @@ class QuestionController extends Controller
     public function store(
         Request $request,
         QuestionVersioningService $versioningService,
-        QuestionCodeGeneratorService $codeGenerator
+        QuestionCodeGeneratorService $codeGenerator,
+        QuestionImageService $questionImageService
     ): RedirectResponse {
         $this->authorize(
             'create',
@@ -504,14 +506,78 @@ class QuestionController extends Controller
                         self::DISCRIMINATION_LEVELS
                     ),
                 ],
+
+                /*
+                |--------------------------------------------------------------------------
+                | Medios médicos del enunciado
+                |--------------------------------------------------------------------------
+                */
+
+                'media_files' => [
+                    'nullable',
+                    'array',
+                    'max:50',
+                ],
+
+                'media_files.*' => [
+                    'file',
+                    'max:' . ((int) config('medical_imaging.max_file_mb', 256) * 1024),
+                ],
+
+                'dicom_series_files' => [
+                    'nullable',
+                    'array',
+                    'max:1000',
+                ],
+
+                'dicom_series_files.*' => [
+                    'file',
+                    'max:' . ((int) config('medical_imaging.max_file_mb', 256) * 1024),
+                ],
+
+                /* Compatibilidad con el campo images[] usado anteriormente. */
+                'images' => [
+                    'nullable',
+                    'array',
+                    'max:50',
+                ],
+
+                'images.*' => [
+                    'file',
+                    'max:' . ((int) config('medical_imaging.max_file_mb', 256) * 1024),
+                ],
+
+                'media_modality' => [
+                    'nullable',
+                    'string',
+                    'max:20',
+                ],
+
+                'media_alt_text' => [
+                    'nullable',
+                    'string',
+                    'max:500',
+                ],
+
+                'media_caption' => [
+                    'nullable',
+                    'string',
+                    'max:2000',
+                ],
             ]);
 
-        DB::transaction(
-            function () use (
-                $validated,
-                $versioningService,
-                $codeGenerator
-            ): void {
+        $storedMedia = [];
+
+        try {
+            DB::transaction(
+                function () use (
+                    $validated,
+                    $versioningService,
+                    $codeGenerator,
+                    $request,
+                    $questionImageService,
+                    &$storedMedia
+                ): void {
                 $author = Auth::user();
 
                 $newCode =
@@ -594,8 +660,50 @@ class QuestionController extends Controller
                         $question->fresh(),
                         'Creación Inicial'
                     );
+
+                $generalFiles = array_merge(
+                    $request->file('media_files', []),
+                    $request->file('images', [])
+                );
+
+                if ($generalFiles !== []) {
+                    $storedMedia = array_merge(
+                        $storedMedia,
+                        $questionImageService->storeStemMediaBatch(
+                            $question,
+                            $generalFiles,
+                            $validated['media_alt_text'] ?? null,
+                            $validated['media_caption'] ?? null,
+                            $validated['media_modality'] ?? null,
+                            false,
+                            null,
+                            ['source' => 'question_create_form']
+                        )
+                    );
+                }
+
+                $seriesFiles = $request->file('dicom_series_files', []);
+
+                if ($seriesFiles !== []) {
+                    $storedMedia = array_merge(
+                        $storedMedia,
+                        $questionImageService->storeStemDicomSeries(
+                            $question,
+                            $seriesFiles,
+                            $validated['media_alt_text'] ?? null,
+                            $validated['media_caption'] ?? null,
+                            $validated['media_modality'] ?? null,
+                            null,
+                            ['source' => 'question_create_dicom_series']
+                        )
+                    );
+                }
             }
         );
+        } catch (\Throwable $e) {
+            $questionImageService->cleanupPhysicalFiles($storedMedia);
+            throw $e;
+        }
 
         return redirect()
             ->route(
@@ -603,7 +711,7 @@ class QuestionController extends Controller
             )
             ->with(
                 'status',
-                'Pregunta creada exitosamente como borrador.'
+                'Pregunta creada exitosamente como borrador. Los medios adjuntos fueron sanitizados automáticamente.'
             );
     }
 
@@ -664,6 +772,7 @@ class QuestionController extends Controller
             'options',
             'author',
             'career',
+            'stemImages',
             'validations.validator',
             'validations.responses.criterion',
         ]);
@@ -755,6 +864,7 @@ class QuestionController extends Controller
             'author',
             'career',
             'revisions',
+            'stemImages',
         ]);
 
         return view(
@@ -776,9 +886,10 @@ class QuestionController extends Controller
             $question
         );
 
-        $question->load(
-            'options'
-        );
+        $question->load([
+            'options',
+            'stemImages',
+        ]);
 
         $careers = Career::query()
             ->where(
@@ -810,7 +921,8 @@ class QuestionController extends Controller
         Request $request,
         Question $question,
         QuestionVersioningService $versioningService,
-        QuestionCodeGeneratorService $codeGenerator
+        QuestionCodeGeneratorService $codeGenerator,
+        QuestionImageService $questionImageService
     ): RedirectResponse {
         $this->authorize(
             'update',
@@ -901,15 +1013,79 @@ class QuestionController extends Controller
                         self::DISCRIMINATION_LEVELS
                     ),
                 ],
+
+                /*
+                |--------------------------------------------------------------------------
+                | Medios médicos del enunciado
+                |--------------------------------------------------------------------------
+                */
+
+                'media_files' => [
+                    'nullable',
+                    'array',
+                    'max:50',
+                ],
+
+                'media_files.*' => [
+                    'file',
+                    'max:' . ((int) config('medical_imaging.max_file_mb', 256) * 1024),
+                ],
+
+                'dicom_series_files' => [
+                    'nullable',
+                    'array',
+                    'max:1000',
+                ],
+
+                'dicom_series_files.*' => [
+                    'file',
+                    'max:' . ((int) config('medical_imaging.max_file_mb', 256) * 1024),
+                ],
+
+                /* Compatibilidad con el campo images[] usado anteriormente. */
+                'images' => [
+                    'nullable',
+                    'array',
+                    'max:50',
+                ],
+
+                'images.*' => [
+                    'file',
+                    'max:' . ((int) config('medical_imaging.max_file_mb', 256) * 1024),
+                ],
+
+                'media_modality' => [
+                    'nullable',
+                    'string',
+                    'max:20',
+                ],
+
+                'media_alt_text' => [
+                    'nullable',
+                    'string',
+                    'max:500',
+                ],
+
+                'media_caption' => [
+                    'nullable',
+                    'string',
+                    'max:2000',
+                ],
             ]);
 
-        DB::transaction(
-            function () use (
-                $validated,
-                $question,
-                $versioningService,
-                $codeGenerator
-            ): void {
+        $storedMedia = [];
+
+        try {
+            DB::transaction(
+                function () use (
+                    $validated,
+                    $question,
+                    $versioningService,
+                    $codeGenerator,
+                    $request,
+                    $questionImageService,
+                    &$storedMedia
+                ): void {
                 /*
                 |--------------------------------------------------------------------------
                 | Actualizar código/version timestamp
@@ -1056,8 +1232,50 @@ class QuestionController extends Controller
                         $question->fresh(),
                         'Actualización por Autor'
                     );
+
+                $generalFiles = array_merge(
+                    $request->file('media_files', []),
+                    $request->file('images', [])
+                );
+
+                if ($generalFiles !== []) {
+                    $storedMedia = array_merge(
+                        $storedMedia,
+                        $questionImageService->storeStemMediaBatch(
+                            $question,
+                            $generalFiles,
+                            $validated['media_alt_text'] ?? null,
+                            $validated['media_caption'] ?? null,
+                            $validated['media_modality'] ?? null,
+                            false,
+                            null,
+                            ['source' => 'question_update_form']
+                        )
+                    );
+                }
+
+                $seriesFiles = $request->file('dicom_series_files', []);
+
+                if ($seriesFiles !== []) {
+                    $storedMedia = array_merge(
+                        $storedMedia,
+                        $questionImageService->storeStemDicomSeries(
+                            $question,
+                            $seriesFiles,
+                            $validated['media_alt_text'] ?? null,
+                            $validated['media_caption'] ?? null,
+                            $validated['media_modality'] ?? null,
+                            null,
+                            ['source' => 'question_update_dicom_series']
+                        )
+                    );
+                }
             }
         );
+        } catch (\Throwable $e) {
+            $questionImageService->cleanupPhysicalFiles($storedMedia);
+            throw $e;
+        }
 
         return redirect()
             ->route(
@@ -1065,7 +1283,7 @@ class QuestionController extends Controller
             )
             ->with(
                 'status',
-                'Pregunta actualizada exitosamente.'
+                'Pregunta actualizada exitosamente. Los nuevos medios adjuntos fueron sanitizados automáticamente.'
             );
     }
 
@@ -1073,12 +1291,19 @@ class QuestionController extends Controller
      * Elimina una pregunta.
      */
     public function destroy(
-        Question $question
+        Question $question,
+        QuestionImageService $questionImageService
     ): RedirectResponse {
         $this->authorize(
             'delete',
             $question
         );
+
+        $question->loadMissing('images');
+
+        foreach ($question->images as $image) {
+            $questionImageService->delete($image);
+        }
 
 
         $question->delete($id = $question->id);

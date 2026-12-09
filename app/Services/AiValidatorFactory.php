@@ -124,7 +124,7 @@ class AiValidatorFactory
             'gemini',
             'google gemini',
             'gemini-pro',
-            'gemini-2.5-pro',
+            'gemini-3.6-flash',
             'gemini-2.5-flash' => 'gemini',
 
             'comparative',

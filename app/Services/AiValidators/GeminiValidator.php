@@ -33,7 +33,7 @@ class GeminiValidator implements AiValidatorInterface
 
         $modelName = $this->parameters->string(
             'ai.gemini.model',
-            'gemini-2.5-pro'
+            'gemini-3.6-flash'
         );
 
         if (

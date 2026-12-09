@@ -69,7 +69,7 @@ class PromptMetaValidationFailed extends Notification implements ShouldQueue
                     ->line('**Error Reportado por el Sistema:**')
                     // Usamos la sintaxis de blockquote de Markdown para resaltar el error.
                     ->line('> ' . $this->errorMessage)
-                    ->line('El prompt ha sido marcado como "Rechazado" para prevenir su uso. Por favor, revísalo para determinar la causa del fallo.')
+                    ->line('El prompt permanece inactivo y fue marcado con "Fallo técnico". Por favor, revísalo para determinar la causa del fallo.')
                     ->action('Revisar Prompt Manualmente', $url)
                     ->line('Gracias por tu atención.');
     }

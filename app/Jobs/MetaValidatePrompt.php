@@ -3,19 +3,23 @@
 namespace App\Jobs;
 
 use App\Models\Prompt;
+use App\Models\PromptAudit;
 use App\Models\User;
 use App\Notifications\PromptMetaValidationFailed;
 use App\Services\PromptBuilderService;
+use App\Services\ParameterService;
 use App\Services\ValidationParserService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use OpenAI\Client as OpenAIClient;
 use Gemini\Client as GeminiClient;
+use InvalidArgumentException;
 use Throwable;
 
 class MetaValidatePrompt implements ShouldQueue
@@ -23,6 +27,29 @@ class MetaValidatePrompt implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public Prompt $prompt;
+
+    /**
+     * Reintentos y pausas para absorber límites temporales de los proveedores.
+     */
+    public int $tries = 3;
+    public int $timeout = 180;
+    public array $backoff = [60, 180, 600];
+
+    /**
+     * Pesos de la rúbrica. La suma debe mantenerse en 1.00.
+     */
+    private const QUALITY_WEIGHTS = [
+        'security' => 0.20,
+        'clarity' => 0.15,
+        'objectivity' => 0.15,
+        'structure' => 0.10,
+        'json_format' => 0.10,
+        'variables' => 0.10,
+        'academic_quality' => 0.10,
+        'knowledge_assessment_alignment' => 0.10,
+    ];
+
+    private const MINIMUM_APPROVAL_SCORE = 75.0;
 
     /**
      * Crea una nueva instancia del job.
@@ -33,15 +60,53 @@ class MetaValidatePrompt implements ShouldQueue
     }
 
     /**
+     * Evita que dos entregas del mismo Job evalúen el prompt en paralelo.
+     */
+    public function middleware(): array
+    {
+        return [
+            (new WithoutOverlapping("meta-validate-prompt-{$this->prompt->id}"))
+                ->releaseAfter(60)
+                ->expireAfter($this->timeout + 60),
+        ];
+    }
+
+    /**
      * Ejecuta el job de meta-validación.
      */
     public function handle(
         OpenAIClient $openAIClient,
         GeminiClient $geminiClient,
         PromptBuilderService $builder,
-        ValidationParserService $parser
+        ValidationParserService $parser,
+        ParameterService $parameters
     ): void {
         $jsonResponse = null;
+
+        $this->prompt->refresh();
+
+        /*
+         * Un Job duplicado o antiguo nunca debe volver a evaluar un prompt
+         * que ya fue activado o que dejó de estar pendiente.
+         */
+        if (
+            $this->prompt->status !== Prompt::STATUS_PENDING_REVIEW
+            || $this->prompt->is_active
+        ) {
+            Log::notice('Meta-validación omitida por estado incompatible.', [
+                'prompt_id' => $this->prompt->id,
+                'status' => $this->prompt->status,
+                'is_active' => $this->prompt->is_active,
+            ]);
+
+            return;
+        }
+
+        $this->prompt->increment('validation_attempts');
+        $this->prompt->forceFill([
+            'last_validation_at' => now(),
+            'last_validation_error' => null,
+        ])->save();
 
         try {
             // Construimos el meta-prompt. Es un array de mensajes por defecto.
@@ -53,7 +118,7 @@ class MetaValidatePrompt implements ShouldQueue
             switch ($this->prompt->ai_engine) {
                 case 'chatgpt':
                     $response = $openAIClient->chat()->create([
-                        'model' => 'gpt-4o', // Usamos un modelo potente para la evaluación
+                        'model' => $parameters->string('ai.chatgpt.model', 'gpt-4o'),
                         'response_format' => ['type' => 'json_object'],
                         'messages' => $metaPrompt,
                     ]);
@@ -64,7 +129,9 @@ class MetaValidatePrompt implements ShouldQueue
                     // Convertimos el array de mensajes a un string simple para Gemini.
                     $geminiPromptString = "SYSTEM: {$metaPrompt[0]['content']}\n\nUSER: {$metaPrompt[1]['content']}";
                     
-                    $model = $geminiClient->generativeModel('gemini-1.5-flash');
+                    $model = $geminiClient->generativeModel(
+                        $parameters->string('ai.gemini.model', 'gemini-3.6-flash')
+                    );
                     $response = $model->generateContent($geminiPromptString);
                     $jsonResponse = $response->text();
                     break;
@@ -82,38 +149,181 @@ class MetaValidatePrompt implements ShouldQueue
             $cleanedJson = $parser->cleanJsonResponse($jsonResponse);
             $evaluation = json_decode($cleanedJson, true);
 
-            if (!is_array($evaluation) || !isset($evaluation['scores'], $evaluation['is_safe_to_run'])) {
-                throw new \Exception("El JSON de respuesta de la IA no contiene la estructura esperada. Respuesta recibida: " . $jsonResponse);
-            }
+            $scores = $this->validateAndNormalizeEvaluation($evaluation);
+            $qualityScore = $this->calculateQualityScore($scores);
+            $qualityLabel = $this->qualityLabel($qualityScore);
 
-            // Evaluamos el prompt según los umbrales de calidad
-            $scores = $evaluation['scores'];
-            $isApproved = $evaluation['is_safe_to_run'] === true
-                          && ($scores['security'] ?? 0) >= 4
-                          && ($scores['objectivity'] ?? 0) >= 3
-                          && ($scores['clarity'] ?? 0) >= 3;
+            /*
+             * Seguridad es una compuerta independiente: una nota global alta
+             * nunca compensa una vulnerabilidad crítica.
+             */
+            $isSafe = $evaluation['is_safe_to_run'] === true
+                && $scores['security'] >= 4;
+
+            $hasMinimumDimensions = collect($scores)
+                ->except('security')
+                ->every(fn (int $score): bool => $score >= 3);
+
+            $isApproved = $isSafe
+                && $scores['knowledge_assessment_alignment'] >= 4
+                && $hasMinimumDimensions
+                && $qualityScore >= self::MINIMUM_APPROVAL_SCORE;
+
+            $qualityData = [
+                'quality_scores' => $scores,
+                'quality_score' => $qualityScore,
+                'quality_label' => $qualityLabel,
+                'safety_passed' => $isSafe,
+            ];
+
+            $before = $this->prompt->only([
+                'status',
+                'review_outcome',
+                'is_active',
+                'quality_score',
+                'quality_label',
+                'safety_passed',
+            ]);
 
             if ($isApproved) {
-                $this->prompt->update([
-                    'status' => 'active',
-                    'review_feedback' => 'Aprobado automáticamente. Evaluación: ' . ($evaluation['overall_assessment'] ?? 'OK'),
+                $this->prompt->update($qualityData + [
+                    'status' => Prompt::STATUS_ACTIVE,
+                    'review_outcome' => Prompt::OUTCOME_APPROVED,
+                    'review_feedback' => 'Aprobado automáticamente con ' . number_format($qualityScore, 2) . '/100 (' . $this->qualityLabelForHumans($qualityLabel) . '). Evaluación: ' . $this->safeText($evaluation['overall_assessment'] ?? 'OK'),
                     'is_active' => true,
+                    'last_validation_error' => null,
+                ]);
+            } elseif (! $isSafe) {
+                $this->prompt->update($qualityData + [
+                    'status' => Prompt::STATUS_REJECTED,
+                    'review_outcome' => Prompt::OUTCOME_REJECTED,
+                    'review_feedback' => 'Rechazado por seguridad con ' . number_format($qualityScore, 2) . '/100. Razón: ' . $this->safeText($evaluation['overall_assessment'] ?? 'No superó la revisión de seguridad') . '. Sugerencia: ' . $this->safeText($evaluation['suggested_improvement'] ?? 'Revisar las instrucciones y restricciones del prompt.'),
+                    'is_active' => false,
+                    'last_validation_error' => null,
                 ]);
             } else {
-                $this->prompt->update([
-                    'status' => 'rejected',
-                    'review_feedback' => 'Rechazado. Razón: ' . ($evaluation['overall_assessment'] ?? 'Puntuaciones bajas') . '. Sugerencia: ' . ($evaluation['suggested_improvement'] ?? 'Revisar claridad y formato.'),
+                $this->prompt->update($qualityData + [
+                    'status' => Prompt::STATUS_PENDING_REVIEW,
+                    'review_outcome' => Prompt::OUTCOME_NEEDS_IMPROVEMENT,
+                    'review_feedback' => 'Requiere mejoras. Calidad: ' . number_format($qualityScore, 2) . '/100 (' . $this->qualityLabelForHumans($qualityLabel) . '). Razón: ' . $this->safeText($evaluation['overall_assessment'] ?? 'La calidad todavía no alcanza los umbrales definidos') . '. Sugerencia: ' . $this->safeText($evaluation['suggested_improvement'] ?? 'Revisar claridad, objetividad y formato.'),
                     'is_active' => false,
+                    'last_validation_error' => null,
                 ]);
             }
 
-        } catch (\Exception $e) {
+            $this->recordSystemAudit(
+                $before,
+                $isApproved
+                    ? 'ai_approved'
+                    : ($isSafe ? 'ai_needs_improvement' : 'ai_rejected'),
+                $this->safeText($evaluation['overall_assessment'] ?? null)
+            );
+
+        } catch (Throwable $e) {
             Log::error("Fallo en la meta-validación del prompt #{$this->prompt->id}", [
-                'original_response' => $jsonResponse ?? 'No se recibió respuesta.',
+                'response_length' => is_string($jsonResponse)
+                    ? mb_strlen($jsonResponse)
+                    : 0,
                 'exception' => $e
             ]);
-            $this->fail($e);
+
+            $this->prompt->forceFill([
+                'last_validation_error' => mb_substr($e->getMessage(), 0, 2000),
+            ])->save();
+
+            throw $e;
         }
+    }
+
+    /**
+     * Comprueba estructura, tipos y rangos antes de tomar una decisión.
+     *
+     * @return array<string, int>
+     */
+    private function validateAndNormalizeEvaluation(mixed $evaluation): array
+    {
+        if (! is_array($evaluation)) {
+            throw new InvalidArgumentException('La evaluación de IA no es un objeto JSON.');
+        }
+
+        if (! array_key_exists('is_safe_to_run', $evaluation)
+            || ! is_bool($evaluation['is_safe_to_run'])) {
+            throw new InvalidArgumentException('is_safe_to_run debe ser un booleano.');
+        }
+
+        if (! isset($evaluation['scores']) || ! is_array($evaluation['scores'])) {
+            throw new InvalidArgumentException('La evaluación no contiene el objeto scores.');
+        }
+
+        $normalized = [];
+
+        foreach (array_keys(self::QUALITY_WEIGHTS) as $dimension) {
+            if (! array_key_exists($dimension, $evaluation['scores'])) {
+                throw new InvalidArgumentException("Falta la puntuación {$dimension}.");
+            }
+
+            $value = $evaluation['scores'][$dimension];
+
+            if (! is_int($value)) {
+                throw new InvalidArgumentException("La puntuación {$dimension} debe ser un número entero.");
+            }
+
+            if ($value < 1 || $value > 5) {
+                throw new InvalidArgumentException("La puntuación {$dimension} debe estar entre 1 y 5.");
+            }
+
+            $normalized[$dimension] = $value;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Convierte la rúbrica 1-5 en una nota ponderada 0-100.
+     */
+    private function calculateQualityScore(array $scores): float
+    {
+        $weightedScore = 0.0;
+
+        foreach (self::QUALITY_WEIGHTS as $dimension => $weight) {
+            $weightedScore += $scores[$dimension] * $weight;
+        }
+
+        return round($weightedScore * 20, 2);
+    }
+
+    /**
+     * Clasifica la nota global sin decidir por sí sola la activación.
+     */
+    private function qualityLabel(float $score): string
+    {
+        return match (true) {
+            $score < 40 => 'very_poor',
+            $score < 60 => 'poor',
+            $score < 75 => 'acceptable',
+            $score < 90 => 'good',
+            default => 'excellent',
+        };
+    }
+
+    private function qualityLabelForHumans(string $label): string
+    {
+        return match ($label) {
+            'very_poor' => 'Muy mala',
+            'poor' => 'Mala',
+            'acceptable' => 'Aceptable',
+            'good' => 'Buena',
+            'excellent' => 'Excelente',
+            default => 'Sin clasificar',
+        };
+    }
+
+    /**
+     * Limita los textos generados antes de persistirlos como retroalimentación.
+     */
+    private function safeText(mixed $value): string
+    {
+        return mb_substr(trim((string) $value), 0, 1500);
     }
     
     /**
@@ -127,14 +337,48 @@ class MetaValidatePrompt implements ShouldQueue
         ]);
         
         $this->prompt->update([
-            'status' => 'rejected',
+            'status' => Prompt::STATUS_PENDING_REVIEW,
+            'review_outcome' => Prompt::OUTCOME_VALIDATION_FAILED,
             'is_active' => false,
-            'review_feedback' => 'La revisión automática falló debido a un error del sistema. Requiere revisión manual. Error: ' . $exception->getMessage(),
+            'review_feedback' => 'La revisión automática no pudo completarse después de varios intentos. Puedes reintentarla sin modificar el prompt o corregirlo antes de reenviarlo.',
+            'last_validation_error' => mb_substr($exception->getMessage(), 0, 2000),
+            'last_validation_at' => now(),
         ]);
+
+        $this->recordSystemAudit(
+            [],
+            'ai_validation_failed',
+            'La meta-validación agotó sus reintentos.'
+        );
 
         $administrators = User::where('role', 'administrador')->get();
         if ($administrators->isNotEmpty()) {
             Notification::send($administrators, new PromptMetaValidationFailed($this->prompt, $exception->getMessage()));
         }
+    }
+
+    private function recordSystemAudit(
+        array $before,
+        string $action,
+        ?string $reason
+    ): void {
+        $this->prompt->refresh();
+
+        PromptAudit::query()->create([
+            'prompt_id' => $this->prompt->id,
+            'actor_id' => null,
+            'action' => $action,
+            'from_status' => $before['status'] ?? null,
+            'to_status' => $this->prompt->status,
+            'from_outcome' => $before['review_outcome'] ?? null,
+            'to_outcome' => $this->prompt->review_outcome,
+            'reason' => $reason,
+            'metadata' => [
+                'quality_score' => $this->prompt->quality_score,
+                'quality_label' => $this->prompt->quality_label,
+                'safety_passed' => $this->prompt->safety_passed,
+                'validation_attempts' => $this->prompt->validation_attempts,
+            ],
+        ]);
     }
 }

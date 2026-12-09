@@ -4,134 +4,357 @@ namespace App\Policies;
 
 use App\Models\Question;
 use App\Models\User;
-use Illuminate\Auth\Access\HandlesAuthorization;
 
 class QuestionPolicy
 {
-    use HandlesAuthorization;
+    /*
+    |--------------------------------------------------------------------------
+    | Validador global
+    |--------------------------------------------------------------------------
+    |
+    | Un usuario:
+    |
+    | role      = validador
+    | career_id = 999999
+    |
+    | puede revisar preguntas pertenecientes a cualquier carrera activa.
+    |
+    */
+
+    private const GLOBAL_VALIDATOR_CAREER_ID = 999999;
+
+    /*
+    |--------------------------------------------------------------------------
+    | Estados editables por el autor
+    |--------------------------------------------------------------------------
+    */
+
+    private const AUTHOR_EDITABLE_STATUSES = [
+        'borrador',
+        'necesita_correccion',
+        'error_validacion_ai',
+        'fallo_comparativo',
+    ];
+
+    /*
+    |--------------------------------------------------------------------------
+    | Estados disponibles para revisión humana
+    |--------------------------------------------------------------------------
+    */
+
+    private const HUMAN_REVIEW_STATUSES = [
+        'revisado_por_ai',
+        'revisado_comparativo',
+        'en_revision_humana',
+    ];
+
+    /*
+    |--------------------------------------------------------------------------
+    | Estados asignables
+    |--------------------------------------------------------------------------
+    */
+
+    private const ASSIGNABLE_STATUSES = [
+        'revisado_por_ai',
+        'revisado_comparativo',
+        'en_revision_humana',
+    ];
 
     /**
-     * --- SOLUCIÓN ---
-     * Refactorizamos el 'before' para que ya no intente dar permisos globales.
-     * Solo manejará el caso especial de 'submit' para el admin,
-     * dejando que los otros métodos decidan el resto.
-     */
-    public function before(User $user, string $ability): ?bool
-    {
-        // Si el admin está intentando 'submit', dejamos que el método submit()
-        // (que tiene la lógica de autor inactivo) decida.
-        if ($user->hasRole('administrador') && $ability === 'submit') {
-            return null;
-        }
-
-        // Para cualquier otra habilidad, dejamos que los métodos individuales decidan.
-        // Ya no retornamos 'true' aquí para el admin.
-        return true;
-    }
-
-    /**
-     * Determina si el usuario puede ver la lista de preguntas.
+     * Ver listado.
      */
     public function viewAny(User $user): bool
     {
-        // Todos los roles autenticados pueden ver el índice
-        return $user->hasAnyRole([ 'autor', 'administrador']);
-        //return true;
+        return in_array(
+            $user->role,
+            [
+                'autor',
+                'validador',
+                'administrador',
+            ],
+            true
+        );
     }
 
     /**
-     * Determina si el usuario puede ver una pregunta específica.
+     * Ver una pregunta.
      */
-    public function view(User $user, Question $question): bool
-    {
-        // --- SOLUCIÓN ---
-        // El admin siempre puede ver.
-        if ($user->hasRole('administrador')) {
+    public function view(
+        User $user,
+        Question $question
+    ): bool {
+        /*
+         * Administrador.
+         */
+        if ($user->role === 'administrador') {
             return true;
         }
 
-        // Un autor solo puede ver sus propias preguntas.
-        if ($user->hasRole('autor')) {
-            return $user->id === $question->author_id;
+        /*
+         * Autor.
+         */
+        if ($user->role === 'autor') {
+            return
+                (int) $question->author_id ===
+                (int) $user->id;
         }
 
-        // Validadores y Jefes de Carrera pueden ver.
-        return $user->hasRole('validador') || $user->hasRole('jefe_carrera');
+        /*
+         * Validador.
+         */
+        if ($user->role === 'validador') {
+
+            /*
+             * Validador global.
+             */
+            if (
+                (int) $user->career_id ===
+                self::GLOBAL_VALIDATOR_CAREER_ID
+            ) {
+                return $this->questionBelongsToActiveCareer(
+                    $question
+                );
+            }
+
+            /*
+             * Validador normal:
+             *
+             * - debe tener la pregunta asignada;
+             * - debe pertenecer a su carrera.
+             */
+            return
+                (int) $question->assigned_validator_id ===
+                    (int) $user->id
+                &&
+                (int) $question->career_id ===
+                    (int) $user->career_id;
+        }
+
+        return false;
     }
 
     /**
-     * Determina si el usuario puede crear preguntas.
+     * Crear.
      */
     public function create(User $user): bool
     {
-        // --- SOLUCIÓN ---
-        // El admin puede crear.
-        if ($user->hasRole('administrador')) {
-            return true;
-        }
-        // Los autores también pueden crear.
-        return $user->hasRole('autor');
+        return $user->role === 'autor';
     }
 
     /**
-     * Determina si el usuario puede actualizar una pregunta.
-     * (Este era el bug de la imagen)
+     * Actualizar contenido.
      */
-    public function update(User $user, Question $question): bool
-    {
-        // 1. El admin puede actualizar SI Y SOLO SI el autor está inactivo
-        if ($user->hasRole('administrador')) {
-            $author = $question->author;
-
-            // Comprueba que el autor exista y que 'activo' sea false
-            if ($author && $author->activo === false) {
-                return true;
-            }
+    public function update(
+        User $user,
+        Question $question
+    ): bool {
+        /*
+         * Administrador y validador nunca editan.
+         */
+        if ($user->role !== 'autor') {
+            return false;
         }
 
-        // 2. El autor puede actualizar su pregunta SOLO si está en 'borrador'.
-        return $user->id === $question->author_id && $question->status === 'borrador';
+        if (
+            (int) $question->author_id !==
+            (int) $user->id
+        ) {
+            return false;
+        }
+
+        return in_array(
+            $question->status,
+            self::AUTHOR_EDITABLE_STATUSES,
+            true
+        );
     }
 
     /**
-     * Determina si el usuario puede eliminar una pregunta.
+     * Eliminar.
      */
-    public function delete(User $user, Question $question): bool
-    {
-        // 1. El admin puede eliminar SI Y SOLO SI el autor está inactivo
-        if ($user->hasRole('administrador')) {
-            $author = $question->author;
-
-            if ($author && $author->activo === false) {
-                return true;
-            }
-        }
-
-        // 2. El autor puede eliminar su pregunta SOLO si está en 'borrador'.
-        return $user->id === $question->author_id && $question->status === 'borrador';
+    public function delete(
+        User $user,
+        Question $question
+    ): bool {
+        return
+            $user->role === 'autor'
+            &&
+            (int) $question->author_id ===
+                (int) $user->id
+            &&
+            $question->status === 'borrador';
     }
 
     /**
-     * Determina si el usuario puede enviar la pregunta a validación de IA.
-     * (Esta lógica ya era correcta y explícita para el 'autor inactivo').
+     * Restaurar.
      */
-    public function submit(User $user, Question $question): bool
-    {
-        // 1. El autor puede enviar su propia pregunta
-        if ($user->id === $question->author_id) {
-            return true;
-        }
-
-        // 2. Un Admin puede enviar la pregunta SI el autor está inactivo.
-        if ($user->hasRole('administrador')) {
-            $author = $question->author;
-
-            if ($author && $author->activo === false) {
-                return true;
-            }
-        }
-
-        // Si no se cumple ninguna condición, se deniega.
+    public function restore(
+        User $user,
+        Question $question
+    ): bool {
         return false;
+    }
+
+    /**
+     * Eliminación definitiva.
+     */
+    public function forceDelete(
+        User $user,
+        Question $question
+    ): bool {
+        return false;
+    }
+
+    /**
+     * Enviar a IA.
+     */
+    public function submit(
+        User $user,
+        Question $question
+    ): bool {
+        if ($user->role !== 'autor') {
+            return false;
+        }
+
+        if (
+            (int) $question->author_id !==
+            (int) $user->id
+        ) {
+            return false;
+        }
+
+        return in_array(
+            $question->status,
+            self::AUTHOR_EDITABLE_STATUSES,
+            true
+        );
+    }
+
+    /**
+     * Alias utilizado por código anterior.
+     */
+    public function submitForValidation(
+        User $user,
+        Question $question
+    ): bool {
+        return $this->submit(
+            $user,
+            $question
+        );
+    }
+
+    /**
+     * Asignar/reasignar validador.
+     *
+     * Solamente administrador.
+     */
+    public function assignValidator(
+        User $user,
+        Question $question
+    ): bool {
+        return
+            $user->role === 'administrador'
+            &&
+            in_array(
+                $question->status,
+                self::ASSIGNABLE_STATUSES,
+                true
+            );
+    }
+
+    /**
+     * Revisión humana.
+     */
+    public function review(
+        User $user,
+        Question $question
+    ): bool {
+        /*
+         * Primero la pregunta debe estar
+         * en estado revisable.
+         */
+        if (
+            !in_array(
+                $question->status,
+                self::HUMAN_REVIEW_STATUSES,
+                true
+            )
+        ) {
+            return false;
+        }
+
+        /*
+         * La carrera debe estar activa.
+         */
+        if (
+            !$this->questionBelongsToActiveCareer(
+                $question
+            )
+        ) {
+            return false;
+        }
+
+        /*
+         * Administrador.
+         */
+        if ($user->role === 'administrador') {
+            return true;
+        }
+
+        /*
+         * Solo validadores.
+         */
+        if ($user->role !== 'validador') {
+            return false;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Validador global
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+            (int) $user->career_id ===
+            self::GLOBAL_VALIDATOR_CAREER_ID
+        ) {
+            return true;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Validador normal
+        |--------------------------------------------------------------------------
+        */
+
+        return
+            $question->assigned_validator_id !== null
+            &&
+            (int) $question->assigned_validator_id ===
+                (int) $user->id
+            &&
+            (int) $question->career_id ===
+                (int) $user->career_id;
+    }
+
+    /**
+     * Determina si la pregunta pertenece
+     * a una carrera activa.
+     */
+    private function questionBelongsToActiveCareer(
+        Question $question
+    ): bool {
+        /*
+         * Evitamos depender de que la relación
+         * ya haya sido cargada.
+         */
+
+        return $question
+            ->career()
+            ->where(
+                'is_active',
+                true
+            )
+            ->exists();
     }
 }

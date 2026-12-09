@@ -33,13 +33,13 @@ class ValidationProcessorService
      * Guarda el resultado producido por un proveedor de IA.
      *
      * Cuando $finalizeImmediately es TRUE:
-     * - guarda
-     * - cambia estado
-     * - notifica
+     * - guarda la validación;
+     * - cambia el estado de la pregunta;
+     * - notifica al autor y a los validadores humanos.
      *
-     * Cuando es FALSE:
-     * - solamente guarda
-     * - el Batch será responsable de finalizar posteriormente
+     * Cuando $finalizeImmediately es FALSE:
+     * - solamente guarda la validación;
+     * - el Batch será responsable de finalizar posteriormente.
      */
     public function process(
         Question $question,
@@ -64,6 +64,12 @@ class ValidationProcessorService
             ]
         );
 
+        /*
+        |--------------------------------------------------------------------------
+        | Persistir validación
+        |--------------------------------------------------------------------------
+        */
+
         $saved = $this->parser->saveAiValidation(
             question: $question,
             jsonResponse: $jsonResponse,
@@ -83,9 +89,8 @@ class ValidationProcessorService
         | Procesamiento agrupado
         |--------------------------------------------------------------------------
         |
-        | Comparativa o múltiples prompts:
-        |
-        | solamente persistimos aquí.
+        | En validación comparativa o múltiples prompts solamente
+        | persistimos aquí.
         |
         | El callback then() del Batch ejecutará:
         |
@@ -122,8 +127,8 @@ class ValidationProcessorService
     /**
      * Finaliza una validación satisfactoria.
      *
-     * El método es público para permitir que
-     * FinalizeQuestionValidationJob lo invoque.
+     * Este método es público porque también es utilizado por
+     * FinalizeQuestionValidationJob.
      */
     public function finalizeSuccessfulProcessing(
         Question $question,
@@ -133,6 +138,12 @@ class ValidationProcessorService
         $engineName = $this->normalizeEngineName(
             $engineName
         );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Refrescar estado
+        |--------------------------------------------------------------------------
+        */
 
         $question->refresh();
 
@@ -146,8 +157,9 @@ class ValidationProcessorService
         | Idempotencia
         |--------------------------------------------------------------------------
         |
-        | Si el Job finalizador se reintenta y la pregunta ya alcanzó el
-        | estado final, no volvemos a enviar notificaciones.
+        | Si el finalizador se vuelve a ejecutar y la pregunta ya
+        | alcanzó el estado esperado, no actualizamos ni volvemos
+        | a enviar notificaciones.
         */
 
         if ($question->status === $targetStatus) {
@@ -165,6 +177,12 @@ class ValidationProcessorService
 
         $previousStatus = $question->status;
 
+        /*
+        |--------------------------------------------------------------------------
+        | Actualizar estado
+        |--------------------------------------------------------------------------
+        */
+
         $question->update([
             'status' => $targetStatus,
         ]);
@@ -179,14 +197,34 @@ class ValidationProcessorService
             ]
         );
 
+        /*
+        |--------------------------------------------------------------------------
+        | Notificaciones habilitadas
+        |--------------------------------------------------------------------------
+        */
+
         if (
             ! $this->parameters->boolean(
                 'validation.notifications.enabled',
                 true
             )
         ) {
+            Log::info(
+                'Notificaciones de validación deshabilitadas por parametrización.',
+                [
+                    'question_id' => $question->id,
+                    'engine' => $engineName,
+                ]
+            );
+
             return;
         }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Notificar
+        |--------------------------------------------------------------------------
+        */
 
         $this->notifyAuthorOfSuccess(
             question: $question,
@@ -202,8 +240,8 @@ class ValidationProcessorService
     /**
      * Procesa un fallo de una validación individual.
      *
-     * Se conserva este método para los Jobs que NO forman parte de una
-     * operación agrupada.
+     * Se conserva como entrada para Jobs que NO forman
+     * parte de una operación agrupada.
      */
     public function processFailure(
         Question $question,
@@ -249,9 +287,14 @@ class ValidationProcessorService
         */
 
         $alreadyDraft = (
-            $question->status ===
-            self::STATUS_DRAFT
+            $question->status === self::STATUS_DRAFT
         );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Restaurar a borrador
+        |--------------------------------------------------------------------------
+        */
 
         if (! $alreadyDraft) {
             $previousStatus = $question->status;
@@ -265,20 +308,29 @@ class ValidationProcessorService
                 [
                     'question_id' => $question->id,
                     'previous_status' => $previousStatus,
+                    'engine' => $engineName,
                 ]
             );
         }
 
         /*
         |--------------------------------------------------------------------------
-        | Si ya estaba en borrador probablemente estamos ante un reintento
-        | del Job finalizador. No duplicamos la notificación.
+        | Evitar notificación duplicada
         |--------------------------------------------------------------------------
+        |
+        | Si ya estaba en borrador probablemente estamos ante
+        | un reintento del Job finalizador.
         */
 
         if ($alreadyDraft) {
             return;
         }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Notificaciones
+        |--------------------------------------------------------------------------
+        */
 
         if (
             ! $this->parameters->boolean(
@@ -296,12 +348,15 @@ class ValidationProcessorService
         );
     }
 
+    /**
+     * Determina el estado final correspondiente al tipo
+     * de procesamiento realizado.
+     */
     private function resolveSuccessStatus(
         Question $question
     ): string {
         if (
-            $question->status ===
-            'en_validacion_comparativa'
+            $question->status === 'en_validacion_comparativa'
         ) {
             return self::STATUS_COMPARATIVE_REVIEWED;
         }
@@ -309,6 +364,9 @@ class ValidationProcessorService
         return self::STATUS_AI_REVIEWED;
     }
 
+    /**
+     * Notifica al autor que la validación IA terminó correctamente.
+     */
     private function notifyAuthorOfSuccess(
         Question $question,
         string $engineName
@@ -331,11 +389,11 @@ class ValidationProcessorService
 
             /*
             |--------------------------------------------------------------------------
-            | Posicional
+            | Argumentos posicionales
             |--------------------------------------------------------------------------
             |
-            | Evitamos depender del nombre exacto de los parámetros del
-            | constructor de la Notification.
+            | Evitamos depender del nombre exacto de los parámetros
+            | del constructor de la Notification.
             */
 
             $author->notify(
@@ -357,6 +415,9 @@ class ValidationProcessorService
         }
     }
 
+    /**
+     * Notifica al autor sobre un fallo de validación IA.
+     */
     private function notifyAuthorOfFailure(
         Question $question,
         string $engineName,
@@ -399,17 +460,22 @@ class ValidationProcessorService
         }
     }
 
+    /**
+     * Notifica únicamente a validadores humanos activos.
+     *
+     * Excluye explícitamente las cuentas técnicas utilizadas
+     * por ChatGPT y Gemini.
+     */
     private function notifyHumanValidators(
         Question $question,
         string $engineName
     ): void {
         try {
-            $validators =
-                $this->getHumanValidators();
+            $validators = $this->getHumanValidators();
 
             if ($validators->isEmpty()) {
                 Log::info(
-                    'No existen validadores humanos para notificar.',
+                    'No existen validadores humanos activos para notificar.',
                     [
                         'question_id' => $question->id,
                     ]
@@ -447,35 +513,110 @@ class ValidationProcessorService
         }
     }
 
+    /**
+     * Obtiene únicamente los validadores humanos activos.
+     *
+     * Se excluyen:
+     * - la cuenta técnica utilizada por ChatGPT;
+     * - la cuenta técnica utilizada por Gemini;
+     * - cuentas de usuario inactivas.
+     */
     private function getHumanValidators(): EloquentCollection
     {
-        $aiValidatorEmail =
-            $this->parameters->string(
+        /*
+        |--------------------------------------------------------------------------
+        | Cuentas técnicas IA
+        |--------------------------------------------------------------------------
+        |
+        | Cada proveedor debe tener su propia cuenta técnica para
+        | mantener correctamente la trazabilidad de validator_id.
+        */
+
+        $chatGptEmail = trim(
+            (string) $this->parameters->string(
+                'ai.chatgpt.validator_email',
+                'ai_chatgpt@example.com'
+            )
+        );
+
+        $geminiEmail = trim(
+            (string) $this->parameters->string(
+                'ai.gemini.validator_email',
+                'ai_gemini@example.com'
+            )
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Compatibilidad con parametrización anterior
+        |--------------------------------------------------------------------------
+        |
+        | Durante la transición puede seguir existiendo:
+        |
+        | ai.validator.email
+        |
+        | También lo excluimos para impedir que una cuenta técnica
+        | antigua reciba solicitudes de revisión humana.
+        */
+
+        $legacyAiEmail = trim(
+            (string) $this->parameters->string(
                 'ai.validator.email',
                 'ai@svr.com'
-            );
+            )
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Normalizar correos
+        |--------------------------------------------------------------------------
+        */
+
+        $aiEmails = array_values(
+            array_unique(
+                array_filter(
+                    [
+                        $chatGptEmail,
+                        $geminiEmail,
+                        $legacyAiEmail,
+                    ],
+                    static fn (string $email): bool =>
+                        $email !== ''
+                )
+            )
+        );
+
+        /*
+        |--------------------------------------------------------------------------
+        | Validadores humanos
+        |--------------------------------------------------------------------------
+        */
 
         return User::query()
             ->where(
                 'role',
                 self::VALIDATOR_ROLE
             )
+            ->where(
+                'activo',
+                true
+            )
             ->when(
-                $aiValidatorEmail !== null
-                && trim($aiValidatorEmail) !== '',
-                function ($query) use (
-                    $aiValidatorEmail
-                ) {
-                    $query->where(
+                $aiEmails !== [],
+                static function ($query) use ($aiEmails): void {
+                    $query->whereNotIn(
                         'email',
-                        '!=',
-                        trim($aiValidatorEmail)
+                        $aiEmails
                     );
                 }
             )
             ->get();
     }
 
+    /**
+     * Normaliza los distintos alias utilizados para identificar
+     * los motores de IA.
+     */
     private function normalizeEngineName(
         string $engineName
     ): string {
@@ -494,7 +635,7 @@ class ValidationProcessorService
             'gemini',
             'google gemini',
             'gemini-pro',
-            'gemini-2.5-pro',
+            'gemini-3.6-flash',
             'gemini-2.5-flash' =>
                 'Gemini',
 

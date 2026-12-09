@@ -14,6 +14,7 @@
                     <form action="{{ route('admin.prompts.update', $prompt) }}" method="POST">
                         @csrf
                         @method('PUT')
+                        <input type="hidden" name="expected_updated_at" value="{{ $prompt->updated_at->toISOString() }}">
 
                         <!-- Nombre del Prompt -->
                         <div class="mb-4">
@@ -53,6 +54,9 @@
                                     <option value="rejected" @selected(old('status', $prompt->status) == 'rejected')>Rechazado</option>
                                 </select>
                                 <p class="text-xs text-gray-500 mt-1">Si lo pones en "Pendiente", se re-enviará a la meta-validación.</p>
+                                @if ($prompt->safety_passed !== true)
+                                    <p class="text-xs text-red-600 mt-1">La activación está bloqueada hasta superar seguridad.</p>
+                                @endif
                             </div>
 
                             <!-- Activo/Inactivo -->
@@ -63,6 +67,12 @@
                                     <span class="ms-2 text-sm text-gray-600">Visible para los usuarios</span>
                                 </label>
                             </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <x-label for="decision_reason" value="Justificación administrativa" />
+                            <textarea id="decision_reason" name="decision_reason" rows="3" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" placeholder="Obligatoria cuando se aprueba o rechaza manualmente.">{{ old('decision_reason', $prompt->manual_decision_reason) }}</textarea>
+                            <p class="text-xs text-gray-500 mt-1">Se conservará en la trazabilidad del prompt.</p>
                         </div>
 
                         <!-- Feedback de Revisión -->

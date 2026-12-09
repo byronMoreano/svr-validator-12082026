@@ -5,53 +5,113 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Question;
 use App\Models\User;
-use App\Notifications\YouHaveBeenAssigned;
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class QuestionAssignmentController extends Controller
 {
+    private const ASSIGNABLE_STATUSES = [
+        'revisado_por_ai',
+        'revisado_comparativo',
+        'en_revision_humana',
+    ];
+
     /**
-     * Asigna un validador a una pregunta y le notifica.
+     * Asigna o reasigna una pregunta
+     * a un validador humano.
      */
-    public function assign(Request $request, Question $question): RedirectResponse
-    {
-        logger()->info("Iniciando asignación de validador para la pregunta ID: {$question->id}");
-        // ==========================================================
-        // Verificamos que la pregunta esté en un estado que permita la asignación.
-        // Solo se pueden asignar preguntas que ya han sido revisadas por la IA.
-        // ==========================================================
-        $allowedStatuses = ['revisado_por_ai', 'revisado_comparativo', 'en_revision_humana'];
-        if (!in_array($question->status, $allowedStatuses)) {
-            return back()->with('error', 'Solo se puede asignar un validador a preguntas que ya han completado la revisión por IA.');
+    public function assign(
+        Request $request,
+        Question $question
+    ): RedirectResponse {
+        /*
+        |--------------------------------------------------------------------------
+        | La ruta ya está protegida por role:administrador.
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+            ! in_array(
+                $question->status,
+                self::ASSIGNABLE_STATUSES,
+                true
+            )
+        ) {
+            return back()->with(
+                'error',
+                'La pregunta no se encuentra en un estado que permita asignación humana.'
+            );
         }
 
         $validated = $request->validate([
             'validator_id' => [
-                'nullable',
+                'required',
                 'integer',
-                Rule::exists('users', 'id')->where(function ($query) {
-                    $query->where('role', 'validador');
-                }),
+
+                Rule::exists(
+                    'users',
+                    'id'
+                )->where(
+                    function ($query) {
+                        $query->where(
+                            'role',
+                            'validador'
+                        );
+
+                        /*
+                         * Tu proyecto tiene el campo activo.
+                         */
+                        $query->where(
+                            'activo',
+                            true
+                        );
+                    }
+                ),
             ],
         ]);
-        
-        $validatorId = $validated['validator_id'] ?? null;
 
-        // Actualizamos el validador asignado y, opcionalmente, el estado.
+        $previousValidatorId =
+            $question
+                ->assigned_validator_id;
+
+        $validator = User::query()
+            ->findOrFail(
+                $validated['validator_id']
+            );
+
         $question->update([
-            'assigned_validator_id' => $validatorId,
-            'status' => 'en_revision_humana' // Cambiamos el estado para reflejar que está en revisión manual.
+            'assigned_validator_id' =>
+                $validator->id,
+
+            /*
+             * Una vez asignada entra
+             * formalmente en revisión humana.
+             */
+            'status' =>
+                'en_revision_humana',
         ]);
 
-        if ($validatorId) {
-            $validator = User::find($validatorId);
-            if ($validator) {
-                $validator->notify(new YouHaveBeenAssigned($question));
-            }
-        }
+        logger()->info(
+            'Pregunta asignada/reasignada a validador',
+            [
+                'question_id' =>
+                    $question->id,
 
-        return back()->with('status', 'Validador asignado con éxito. La pregunta está ahora en revisión humana.');
+                'previous_validator_id' =>
+                    $previousValidatorId,
+
+                'new_validator_id' =>
+                    $validator->id,
+
+                'administrator_id' =>
+                    auth()->id(),
+            ]
+        );
+
+        return back()->with(
+            'status',
+            "Pregunta asignada a {$validator->name}."
+        );
     }
 }
