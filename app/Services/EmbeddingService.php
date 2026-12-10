@@ -113,8 +113,8 @@ class EmbeddingService
      */
     public static function lexicalSimilarity(string $text1, string $text2): float
     {
-        $words1 = array_unique(array_filter(preg_split('/\W+/', strtolower($text1))));
-        $words2 = array_unique(array_filter(preg_split('/\W+/', strtolower($text2))));
+        $words1 = self::uniqueWords($text1);
+        $words2 = self::uniqueWords($text2);
 
         if (empty($words1) || empty($words2)) {
             return 0.0;
@@ -124,5 +124,11 @@ class EmbeddingService
         $union = count(array_unique(array_merge($words1, $words2)));
 
         return $intersection / $union;
+    }
+
+    private static function uniqueWords(string $text): array
+    {
+        $text = html_entity_decode(strip_tags(str_replace('<', ' <', $text)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return array_unique(preg_split('/[^\p{L}\p{M}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY));
     }
 }

@@ -1,5 +1,38 @@
 <div>
 
+    <style>
+        .pending-review-action {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .4rem;
+            padding: .5rem .85rem;
+            border: 1px solid var(--action-border);
+            border-radius: .375rem;
+            background-color: var(--action-bg);
+            color: var(--action-text);
+            font-size: .8125rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .pending-review-action--review {
+            --action-bg: #e6ebf1;
+            --action-text: #344962;
+            --action-border: #b7c4d2;
+            --action-hover: #d7e0ea;
+        }
+        .pending-review-action--assign {
+            --action-bg: #eee6e2;
+            --action-text: #62483d;
+            --action-border: #cebbb1;
+            --action-hover: #e4d7cf;
+        }
+        .pending-review-action:hover { background-color: var(--action-hover); }
+        .pending-review-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+        .pending-review-action svg { flex: none; }
+    </style>
+
+
     {{-- ============================================================= --}}
     {{-- MENSAJE DE ÉXITO --}}
     {{-- ============================================================= --}}
@@ -495,23 +528,9 @@
                                                         $question
                                                     )
                                                 }}"
-                                                class="
-                                                    inline-flex
-                                                    items-center
-                                                    justify-center
-                                                    px-4 py-2
-                                                    rounded-md
-                                                    shadow-sm
-                                                    text-xs
-                                                    font-bold
-                                                    text-white
-                                                    hover:opacity-90
-                                                "
-                                                style="
-                                                    background-color: #4f46e5;
-                                                    color: #ffffff;
-                                                "
+                                                class="pending-review-action pending-review-action--review"
                                             >
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
                                                 Revisar
                                             </a>
 
@@ -532,26 +551,9 @@
                                                         )
                                                     "
 
-                                                    class="
-                                                        inline-flex
-                                                        items-center
-                                                        justify-center
-                                                        px-4 py-2
-                                                        rounded-md
-                                                        shadow-sm
-                                                        text-xs
-                                                        font-bold
-                                                        text-white
-                                                        hover:opacity-90
-                                                    "
-
-                                                    style="
-                                                        background-color: #dc2626;
-                                                        color: #ffffff;
-                                                        border: 1px solid #b91c1c;
-                                                    "
+                                                    class="pending-review-action pending-review-action--assign"
                                                 >
-
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 12-5m1 3h7m-3-3 3 3-3 3"/></svg>
                                                     Reasignar
 
                                                 </button>

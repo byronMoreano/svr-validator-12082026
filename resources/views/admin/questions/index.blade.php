@@ -837,6 +837,7 @@
 
                                                             'aprobado'
                                                                 => [
+                                                                    'icon' => 'M5 12l4 4L19 6',
                                                                     'background' => '#EEF8F2',
                                                                     'color' => '#2E7D5A',
                                                                     'border' => '#BDDACB',
@@ -845,6 +846,7 @@
                                                             'revisado_por_ai',
                                                             'revisado_comparativo'
                                                                 => [
+                                                                    'icon' => 'M3 4h12v15H3z M6 9h5 M14 14l2 2 5-6',
                                                                     'background' => '#EEF4FA',
                                                                     'color' => '#1F4269',
                                                                     'border' => '#CBD9E7',
@@ -852,6 +854,7 @@
 
                                                             'borrador'
                                                                 => [
+                                                                    'icon' => 'M4 20l4-1L20 7l-3-3L5 16z M14 7l3 3',
                                                                     'background' => '#F1F3F5',
                                                                     'color' => '#5E6670',
                                                                     'border' => '#D7DCE1',
@@ -859,6 +862,7 @@
 
                                                             'necesita_correccion'
                                                                 => [
+                                                                    'icon' => 'M12 3L2 20h20z M12 9v4 M12 16v1',
                                                                     'background' => '#FFF7E8',
                                                                     'color' => '#A7650C',
                                                                     'border' => '#E8C78D',
@@ -868,6 +872,7 @@
                                                             'rechazado_permanentemente',
                                                             'error_validacion_ai'
                                                                 => [
+                                                                    'icon' => 'M5 5l14 14 M19 5L5 19',
                                                                     'background' => '#FFF0EF',
                                                                     'color' => '#B84236',
                                                                     'border' => '#EABDB8',
@@ -875,6 +880,7 @@
 
                                                             'en_revision_humana'
                                                                 => [
+                                                                    'icon' => 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
                                                                     'background' => '#F5EFEA',
                                                                     'color' => '#6F4E37',
                                                                     'border' => '#D8C9BE',
@@ -883,6 +889,7 @@
                                                             'en_validacion_ai',
                                                             'en_validacion_comparativa'
                                                                 => [
+                                                                    'icon' => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2',
                                                                     'background' => '#FFF7E8',
                                                                     'color' => '#A7650C',
                                                                     'border' => '#E8C78D',
@@ -890,6 +897,7 @@
 
                                                             default
                                                                 => [
+                                                                    'icon' => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v5 M12 8v1',
                                                                     'background' => '#F3F4F6',
                                                                     'color' => '#4B5563',
                                                                     'border' => '#D1D5DB',
@@ -912,6 +920,11 @@
                                                         {{ $statusStyle['border'] }};
                                                     "
                                                 >
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                                         stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                                         stroke-linejoin="round" aria-hidden="true" focusable="false">
+                                                        <path d="{{ $statusStyle['icon'] }}" />
+                                                    </svg>
                                                     {{
                                                         ucfirst(
                                                             str_replace(
@@ -2139,7 +2152,10 @@
         }
 
 
+        .question-status-pill svg { flex-shrink: 0; }
+
         .question-status-pill {
+            gap: 5px;
             display: inline-flex;
 
             align-items: center;

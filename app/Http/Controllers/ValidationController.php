@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Criterion;
 use App\Models\Question;
 use App\Models\ValidationDisagreement;
+use App\Services\QuestionOriginality;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -280,15 +281,15 @@ class ValidationController extends Controller
                 true
             )
         ) {
-            $question->update([
-                'status' =>
-                    'en_revision_humana',
-            ]);
+            Question::query()->whereKey($question->id)
+                ->whereIn('status', ['revisado_por_ai', 'revisado_comparativo'])
+                ->update(['status' => 'en_revision_humana']);
         }
 
         return view(
             'validations.review',
             [
+                'originality' => app(QuestionOriginality::class)->assess($question),
                 'question' =>
                     $question->fresh([
                         'author',
@@ -329,6 +330,7 @@ class ValidationController extends Controller
             ],
 
             'revision_feedback' => [
+                'required_if:decision,corregir,rechazar',
                 'nullable',
                 'string',
                 'max:5000',
@@ -392,16 +394,10 @@ class ValidationController extends Controller
                     |--------------------------------------------------------------------------
                     */
 
-                    $careerIsActive =
-                        $lockedQuestion
-                            ->career()
-                            ->where(
-                                'is_active',
-                                true
-                            )
-                            ->exists();
+                    // Serializar las decisiones de esta carrera y verificar su estado actual.
+                    $career = $lockedQuestion->career()->lockForUpdate()->first();
 
-                    if (!$careerIsActive) {
+                    if (!$career || !$career->is_active) {
                         throw new RuntimeException(
                             'La carrera de esta pregunta ya no está activa.'
                         );
@@ -466,6 +462,15 @@ class ValidationController extends Controller
                     |--------------------------------------------------------------------------
                     */
 
+                    $rules = app(QuestionOriginality::class);
+                    $assessment = $rules->assess($lockedQuestion);
+                    if ($validated['decision'] === 'aprobar') {
+                        $error = $rules->approvalError($assessment, $validated['revision_feedback'] ?? null);
+                        if ($error !== null) {
+                            throw new RuntimeException($error);
+                        }
+                    }
+
                     $this->logDisagreements(
                         $lockedQuestion,
                         $validated['criteria']
@@ -503,7 +508,14 @@ class ValidationController extends Controller
                      * El validador no modifica
                      * el contenido de la pregunta.
                      */
+                    $report = $lockedQuestion->validation_report ?? [];
+                    $report['originality_review'] = $assessment + [
+                        'reviewer_id' => $user->id,
+                        'decision' => $validated['decision'],
+                        'reviewed_at' => now()->toIso8601String(),
+                    ];
                     $lockedQuestion->update([
+                        'validation_report' => $report,
                         'status' =>
                             $status,
 
