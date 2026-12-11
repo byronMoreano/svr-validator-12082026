@@ -1,0 +1,422 @@
+[
+  {
+    "code": "DEMO-QA-01",
+    "status": "borrador",
+    "scenario": "",
+    "stem": "De 40 fichas revisadas, 10 carecen de firma. ¿Qué porcentaje carece de firma?",
+    "options": [
+      {
+        "text": "75 %",
+        "correct": false,
+        "reason": "10 ÷ 40 × 100 = 25 %. El valor 75 % no corresponde a esa proporción."
+      },
+      {
+        "text": "12 %",
+        "correct": false,
+        "reason": "10 ÷ 40 × 100 = 25 %. El valor 12 % no corresponde a esa proporción."
+      },
+      {
+        "text": "30 %",
+        "correct": false,
+        "reason": "10 ÷ 40 × 100 = 25 %. El valor 30 % no corresponde a esa proporción."
+      },
+      {
+        "text": "25 %",
+        "correct": true,
+        "reason": "10 ÷ 40 × 100 = 25 %. Esta opción coincide con el cálculo."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-02",
+    "status": "revisado_por_ai",
+    "scenario": "gemini",
+    "stem": "Un simulacro incluye 80 estudiantes. Si 48 aprobaron, ¿qué porcentaje aprobó?",
+    "options": [
+      {
+        "text": "30 %",
+        "correct": false,
+        "reason": "48 ÷ 80 × 100 = 60 %. El valor 30 % no corresponde a esa proporción."
+      },
+      {
+        "text": "65 %",
+        "correct": false,
+        "reason": "48 ÷ 80 × 100 = 60 %. El valor 65 % no corresponde a esa proporción."
+      },
+      {
+        "text": "60 %",
+        "correct": true,
+        "reason": "48 ÷ 80 × 100 = 60 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "40 %",
+        "correct": false,
+        "reason": "48 ÷ 80 × 100 = 60 %. El valor 40 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-03",
+    "status": "revisado_por_ai",
+    "scenario": "chatgpt",
+    "stem": "De 50 muestras recibidas, 4 se descartaron por rotulado incompleto. ¿Qué porcentaje se descartó?",
+    "options": [
+      {
+        "text": "13 %",
+        "correct": false,
+        "reason": "4 ÷ 50 × 100 = 8 %. El valor 13 % no corresponde a esa proporción."
+      },
+      {
+        "text": "8 %",
+        "correct": true,
+        "reason": "4 ÷ 50 × 100 = 8 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "92 %",
+        "correct": false,
+        "reason": "4 ÷ 50 × 100 = 8 %. El valor 92 % no corresponde a esa proporción."
+      },
+      {
+        "text": "4 %",
+        "correct": false,
+        "reason": "4 ÷ 50 × 100 = 8 %. El valor 4 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-04",
+    "status": "revisado_comparativo",
+    "scenario": "ambos",
+    "stem": "Una unidad programó 120 citas y completó 90. ¿Qué porcentaje de citas se completó?",
+    "options": [
+      {
+        "text": "75 %",
+        "correct": true,
+        "reason": "90 ÷ 120 × 100 = 75 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "25 %",
+        "correct": false,
+        "reason": "90 ÷ 120 × 100 = 75 %. El valor 25 % no corresponde a esa proporción."
+      },
+      {
+        "text": "37 %",
+        "correct": false,
+        "reason": "90 ÷ 120 × 100 = 75 %. El valor 37 % no corresponde a esa proporción."
+      },
+      {
+        "text": "80 %",
+        "correct": false,
+        "reason": "90 ÷ 120 × 100 = 75 %. El valor 80 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-05",
+    "status": "en_validacion_ai",
+    "scenario": "",
+    "stem": "Un formulario tiene 25 campos. Si 20 están completos, ¿qué porcentaje está completo?",
+    "options": [
+      {
+        "text": "20 %",
+        "correct": false,
+        "reason": "20 ÷ 25 × 100 = 80 %. El valor 20 % no corresponde a esa proporción."
+      },
+      {
+        "text": "40 %",
+        "correct": false,
+        "reason": "20 ÷ 25 × 100 = 80 %. El valor 40 % no corresponde a esa proporción."
+      },
+      {
+        "text": "85 %",
+        "correct": false,
+        "reason": "20 ÷ 25 × 100 = 80 %. El valor 85 % no corresponde a esa proporción."
+      },
+      {
+        "text": "80 %",
+        "correct": true,
+        "reason": "20 ÷ 25 × 100 = 80 %. Esta opción coincide con el cálculo."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-06",
+    "status": "en_validacion_comparativa",
+    "scenario": "",
+    "stem": "De 60 informes, 9 se devolvieron para aclaración. ¿Qué porcentaje se devolvió?",
+    "options": [
+      {
+        "text": "7 %",
+        "correct": false,
+        "reason": "9 ÷ 60 × 100 = 15 %. El valor 7 % no corresponde a esa proporción."
+      },
+      {
+        "text": "20 %",
+        "correct": false,
+        "reason": "9 ÷ 60 × 100 = 15 %. El valor 20 % no corresponde a esa proporción."
+      },
+      {
+        "text": "15 %",
+        "correct": true,
+        "reason": "9 ÷ 60 × 100 = 15 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "85 %",
+        "correct": false,
+        "reason": "9 ÷ 60 × 100 = 15 %. El valor 85 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-07",
+    "status": "en_revision_humana",
+    "scenario": "ambos",
+    "stem": "Entre 200 evaluaciones, 30 recibieron una segunda lectura. ¿Qué porcentaje recibió una segunda lectura?",
+    "options": [
+      {
+        "text": "20 %",
+        "correct": false,
+        "reason": "30 ÷ 200 × 100 = 15 %. El valor 20 % no corresponde a esa proporción."
+      },
+      {
+        "text": "15 %",
+        "correct": true,
+        "reason": "30 ÷ 200 × 100 = 15 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "85 %",
+        "correct": false,
+        "reason": "30 ÷ 200 × 100 = 15 %. El valor 85 % no corresponde a esa proporción."
+      },
+      {
+        "text": "7 %",
+        "correct": false,
+        "reason": "30 ÷ 200 × 100 = 15 %. El valor 7 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-08",
+    "status": "aprobado",
+    "scenario": "ambos",
+    "stem": "En un grupo de 32 participantes, 24 entregaron el consentimiento. ¿Qué porcentaje lo entregó?",
+    "options": [
+      {
+        "text": "75 %",
+        "correct": true,
+        "reason": "24 ÷ 32 × 100 = 75 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "25 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 25 % no corresponde a esa proporción."
+      },
+      {
+        "text": "37 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 37 % no corresponde a esa proporción."
+      },
+      {
+        "text": "80 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 80 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-09",
+    "status": "necesita_correccion",
+    "scenario": "gemini",
+    "stem": "Un equipo auditó 45 historias de una meta de 60. ¿Qué porcentaje de la meta alcanzó?",
+    "options": [
+      {
+        "text": "25 %",
+        "correct": false,
+        "reason": "45 ÷ 60 × 100 = 75 %. El valor 25 % no corresponde a esa proporción."
+      },
+      {
+        "text": "37 %",
+        "correct": false,
+        "reason": "45 ÷ 60 × 100 = 75 %. El valor 37 % no corresponde a esa proporción."
+      },
+      {
+        "text": "80 %",
+        "correct": false,
+        "reason": "45 ÷ 60 × 100 = 75 %. El valor 80 % no corresponde a esa proporción."
+      },
+      {
+        "text": "75 %",
+        "correct": true,
+        "reason": "45 ÷ 60 × 100 = 75 %. Esta opción coincide con el cálculo."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-10",
+    "status": "rechazado_permanentemente",
+    "scenario": "chatgpt",
+    "stem": "En 80 observaciones se detectaron 12 errores. ¿Qué porcentaje tuvo error si cada error corresponde a una observación distinta?",
+    "options": [
+      {
+        "text": "7 %",
+        "correct": false,
+        "reason": "12 ÷ 80 × 100 = 15 %. El valor 7 % no corresponde a esa proporción."
+      },
+      {
+        "text": "20 %",
+        "correct": false,
+        "reason": "12 ÷ 80 × 100 = 15 %. El valor 20 % no corresponde a esa proporción."
+      },
+      {
+        "text": "15 %",
+        "correct": true,
+        "reason": "12 ÷ 80 × 100 = 15 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "85 %",
+        "correct": false,
+        "reason": "12 ÷ 80 × 100 = 15 %. El valor 85 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-11",
+    "status": "error_validacion_ai",
+    "scenario": "fallo_gemini",
+    "stem": "De 100 registros enviados, 7 llegaron sin fecha. ¿Qué porcentaje llegó sin fecha?",
+    "options": [
+      {
+        "text": "12 %",
+        "correct": false,
+        "reason": "7 ÷ 100 × 100 = 7 %. El valor 12 % no corresponde a esa proporción."
+      },
+      {
+        "text": "7 %",
+        "correct": true,
+        "reason": "7 ÷ 100 × 100 = 7 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "93 %",
+        "correct": false,
+        "reason": "7 ÷ 100 × 100 = 7 %. El valor 93 % no corresponde a esa proporción."
+      },
+      {
+        "text": "3 %",
+        "correct": false,
+        "reason": "7 ÷ 100 × 100 = 7 %. El valor 3 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-12",
+    "status": "fallo_comparativo",
+    "scenario": "parcial",
+    "stem": "De 40 pares de evaluaciones, en 28 hubo coincidencia. ¿Qué porcentaje de pares coincidió?",
+    "options": [
+      {
+        "text": "70 %",
+        "correct": true,
+        "reason": "28 ÷ 40 × 100 = 70 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "30 %",
+        "correct": false,
+        "reason": "28 ÷ 40 × 100 = 70 %. El valor 30 % no corresponde a esa proporción."
+      },
+      {
+        "text": "35 %",
+        "correct": false,
+        "reason": "28 ÷ 40 × 100 = 70 %. El valor 35 % no corresponde a esa proporción."
+      },
+      {
+        "text": "75 %",
+        "correct": false,
+        "reason": "28 ÷ 40 × 100 = 70 %. El valor 75 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-13",
+    "status": "en_revision_humana",
+    "scenario": "gemini",
+    "stem": "En un grupo de 32 participantes, 24 entregaron el consentimiento. ¿Qué porcentaje lo entregó?",
+    "options": [
+      {
+        "text": "75 %",
+        "correct": true,
+        "reason": "24 ÷ 32 × 100 = 75 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "25 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 25 % no corresponde a esa proporción."
+      },
+      {
+        "text": "37 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 37 % no corresponde a esa proporción."
+      },
+      {
+        "text": "80 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 80 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-14",
+    "status": "en_revision_humana",
+    "scenario": "chatgpt",
+    "stem": "En un lote de 150 expedientes, 12 estaban incompletos. ¿Qué porcentaje estaba incompleto?",
+    "options": [
+      {
+        "text": "4 %",
+        "correct": false,
+        "reason": "12 ÷ 150 × 100 = 8 %. El valor 4 % no corresponde a esa proporción."
+      },
+      {
+        "text": "13 %",
+        "correct": false,
+        "reason": "12 ÷ 150 × 100 = 8 %. El valor 13 % no corresponde a esa proporción."
+      },
+      {
+        "text": "8 %",
+        "correct": true,
+        "reason": "12 ÷ 150 × 100 = 8 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "92 %",
+        "correct": false,
+        "reason": "12 ÷ 150 × 100 = 8 %. El valor 92 % no corresponde a esa proporción."
+      }
+    ]
+  },
+  {
+    "code": "DEMO-QA-15",
+    "status": "en_revision_humana",
+    "scenario": "",
+    "stem": "En un grupo de 32 participantes, 24 entregaron el consentimiento. ¿Qué porcentaje lo entregó?",
+    "options": [
+      {
+        "text": "75 %",
+        "correct": true,
+        "reason": "24 ÷ 32 × 100 = 75 %. Esta opción coincide con el cálculo."
+      },
+      {
+        "text": "25 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 25 % no corresponde a esa proporción."
+      },
+      {
+        "text": "37 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 37 % no corresponde a esa proporción."
+      },
+      {
+        "text": "80 %",
+        "correct": false,
+        "reason": "24 ÷ 32 × 100 = 75 %. El valor 80 % no corresponde a esa proporción."
+      }
+    ]
+  }
+]

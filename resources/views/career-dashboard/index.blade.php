@@ -48,7 +48,7 @@
                         Panel de Calidad de Carrera
                     </h2>
 
-                    <p class="mt-1 text-sm text-gray-500">
+                    <p class="mt-1 text-base text-gray-500">
                         Supervisión académica y seguimiento del proceso
                         de validación de reactivos.
                     </p>
@@ -837,12 +837,12 @@
             border-radius: 9px;
             background: #EEF4FA;
             color: #1F4269;
-            font-size: 12px;
+            font-size: 1rem;
         }
 
         .career-badge-label {
             color: #74808C;
-            font-size: 10px;
+            font-size: 1rem;
             text-transform: uppercase;
             letter-spacing: .04em;
         }
@@ -869,14 +869,14 @@
 
         .career-welcome h1 {
             color: #1F4269;
-            font-size: 20px;
+            font-size: 1.5rem;
             font-weight: 700;
         }
 
         .career-welcome p {
             margin-top: 4px;
             color: #66717E;
-            font-size: 12px;
+            font-size: 1rem;
         }
 
         .career-scope-pill {
@@ -886,7 +886,7 @@
             border-radius: 999px;
             background: #EEF8F2;
             color: #2E7D5A;
-            font-size: 10px;
+            font-size: 1rem;
             font-weight: 700;
         }
 
@@ -922,14 +922,14 @@
 
         .career-panel-heading h2 {
             color: #1F4269;
-            font-size: 15px;
+            font-size: 1.25rem;
             font-weight: 700;
         }
 
         .career-panel-heading p {
             margin-top: 3px;
-            color: #7A8490;
-            font-size: 10.5px;
+            color: #566470;
+            font-size: 1rem;
             line-height: 1.4;
         }
 
@@ -966,14 +966,14 @@
 
         .career-kpi strong {
             color: #1F4269;
-            font-size: 23px;
+            font-size: 2rem;
             line-height: 1;
         }
 
         .career-kpi span {
             margin-top: 6px;
             color: #68737F;
-            font-size: 10.5px;
+            font-size: 1rem;
             font-weight: 600;
         }
 
@@ -1030,7 +1030,7 @@
             align-items: center;
             justify-content: center;
             border-radius: 9px;
-            font-size: 12px;
+            font-size: 1rem;
             font-weight: 800;
         }
 
@@ -1062,12 +1062,12 @@
 
         .executive-card span {
             color: #737E89;
-            font-size: 9.5px;
+            font-size: 1rem;
         }
 
         .executive-card strong {
             margin-top: 2px;
-            font-size: 18px;
+            font-size: 1.375rem;
             line-height: 1.1;
         }
 
@@ -1075,7 +1075,7 @@
             margin-top: 3px;
             overflow: hidden;
             color: #929AA2;
-            font-size: 8.5px;
+            font-size: 0.875rem;
             line-height: 1.25;
             text-overflow: ellipsis;
         }
@@ -1134,7 +1134,7 @@
             border-radius: 50%;
             background: #E6EEF6;
             color: #1F4269;
-            font-size: 9px;
+            font-size: 0.875rem;
             font-weight: 800;
         }
 
@@ -1147,14 +1147,14 @@
         .ranking-content strong {
             display: block;
             color: #24384E;
-            font-size: 11px;
+            font-size: 1rem;
         }
 
         .ranking-content span {
             display: block;
             margin-top: 2px;
-            color: #8A929B;
-            font-size: 9px;
+            color: #566470;
+            font-size: 0.875rem;
         }
 
         .ranking-count {
@@ -1164,7 +1164,7 @@
             justify-content: center;
             padding: 4px 7px;
             border-radius: 999px;
-            font-size: 9.5px;
+            font-size: 1rem;
             font-weight: 800;
         }
 
@@ -1188,7 +1188,7 @@
             border-radius: 5px;
             background: #E3F0E8;
             color: #2E7D5A;
-            font-size: 8.5px;
+            font-size: 0.875rem;
             font-weight: 800;
             text-transform: uppercase;
         }
@@ -1196,7 +1196,7 @@
         .criterion-ranking-main p {
             margin-top: 4px;
             color: #4E5B68;
-            font-size: 10px;
+            font-size: 1rem;
             font-weight: 600;
             line-height: 1.4;
         }
@@ -1229,21 +1229,21 @@
             border-radius: 50%;
             background: #E6EEF6;
             color: #1F4269;
-            font-size: 10px;
+            font-size: 1rem;
             font-weight: 800;
         }
 
         .validator-identification strong {
             display: block;
             color: #24384E;
-            font-size: 10.5px;
+            font-size: 1rem;
         }
 
         .validator-identification span {
             display: block;
             margin-top: 2px;
-            color: #949CA4;
-            font-size: 8.5px;
+            color: #566470;
+            font-size: 0.875rem;
         }
 
         .validator-load-value {
@@ -1253,12 +1253,12 @@
         }
 
         .validator-load-value strong {
-            font-size: 16px;
+            font-size: 1.25rem;
         }
 
         .validator-load-value span {
-            color: #8A929B;
-            font-size: 8px;
+            color: #566470;
+            font-size: 0.875rem;
         }
 
         .load-low {
@@ -1308,7 +1308,7 @@
             border-right: 1px solid rgba(31, 66, 105, .06);
             background: #F4F7FA;
             color: #1F4269;
-            font-size: 8.5px;
+            font-size: 0.875rem;
             font-weight: 800;
             text-align: center;
             text-transform: uppercase;
@@ -1321,7 +1321,7 @@
             border-top: 1px solid #EDF1F4;
             border-right: 1px solid rgba(31, 66, 105, .05);
             color: #5B6672;
-            font-size: 9.5px;
+            font-size: 1rem;
             vertical-align: middle;
             text-align: center;
         }
@@ -1340,7 +1340,7 @@
                 Monaco,
                 Consolas,
                 monospace;
-            font-size: 9px;
+            font-size: 0.875rem;
             font-weight: 700;
             white-space: nowrap;
         }
@@ -1352,7 +1352,7 @@
             border-radius: 999px;
             background: #F5EFEA;
             color: #6F4E37;
-            font-size: 8.5px;
+            font-size: 0.875rem;
             font-weight: 700;
             white-space: nowrap;
         }
@@ -1361,14 +1361,14 @@
             display: inline-block;
             max-width: 280px;
             color: #727C86;
-            font-size: 9px;
+            font-size: 0.875rem;
             line-height: 1.35;
             text-align: left;
         }
 
         .date-cell {
             white-space: nowrap;
-            font-size: 8.5px !important;
+            font-size: 0.875rem !important;
         }
 
 
@@ -1380,15 +1380,15 @@
 
         .empty-state {
             padding: 22px 10px;
-            color: #949CA4;
-            font-size: 10px;
+            color: #566470;
+            font-size: 1rem;
             font-style: italic;
             text-align: center;
         }
 
         .empty-table-cell {
             padding: 24px !important;
-            color: #949CA4 !important;
+            color: #566470 !important;
             font-style: italic;
         }
 
@@ -1542,7 +1542,7 @@
                                                 padding: 10,
 
                                                 font: {
-                                                    size: 9,
+                                                    size: 14,
                                                 },
                                             },
                                         },
@@ -1621,7 +1621,7 @@
                                                 precision: 0,
 
                                                 font: {
-                                                    size: 9,
+                                                    size: 14,
                                                 },
                                             },
 
@@ -1634,7 +1634,7 @@
                                         y: {
                                             ticks: {
                                                 font: {
-                                                    size: 9,
+                                                    size: 14,
                                                 },
                                             },
 

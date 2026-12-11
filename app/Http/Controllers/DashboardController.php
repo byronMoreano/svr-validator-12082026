@@ -6,6 +6,8 @@ use App\Models\Prompt;
 use App\Models\Question;
 use App\Models\User;
 use App\Models\ValidationDisagreement;
+use App\Services\TechnicalIndicators;
+use App\Services\ValidatorDashboardFilters;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +16,20 @@ use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
+    public function technicalRecords(string $filter): View
+    {
+        abort_unless(isset(TechnicalIndicators::LABELS[$filter]), 404);
+
+        $records = DB::query()->fromSub(TechnicalIndicators::records($filter), 'records')
+            ->orderByDesc('id')->orderBy('tipo')->paginate(25);
+
+        return view('technical-dashboard.records', [
+            'title' => TechnicalIndicators::LABELS[$filter],
+            'filter' => $filter,
+            'records' => $records,
+        ]);
+    }
+
     /**
      * Muestra el dashboard de la aplicación, preparando los datos
      * específicos para el rol del usuario autenticado.
@@ -248,123 +264,36 @@ class DashboardController extends Controller
     }
 
     /**
-     * Obtiene los datos para el dashboard del rol "Validador".
+     * Muestra los reactivos que componen el indicador seleccionado.
      */
+    public function validatorQuestions(Request $request, string $filter): View
+    {
+        $questions = ValidatorDashboardFilters::questions($request->user(), $filter)
+            ->orderByDesc('updated_at')->orderByDesc('id')->paginate(20);
+
+        return view('validations.filtered-questions', [
+            'questions' => $questions,
+            'title' => ValidatorDashboardFilters::QUESTIONS[$filter],
+        ]);
+    }
+
     private function getDataForValidador(User $user): array
     {
-        /*
-        |--------------------------------------------------------------------------
-        | Preguntas revisadas por este validador
-        |--------------------------------------------------------------------------
-        |
-        | Se toma la trazabilidad real de validations.validator_id.
-        |
-        */
-        $reviewedQuestionIds = DB::table('validations')
-            ->where('validator_id', $user->id)
-            ->distinct()
-            ->pluck('question_id');
-
-        $reviewedTotal = $reviewedQuestionIds->count();
-
-        $approvedQuestions = $reviewedTotal > 0
-            ? Question::query()
-                ->whereIn('id', $reviewedQuestionIds)
-                ->where('status', 'aprobado')
-                ->count()
-            : 0;
-
-        $rejectedQuestions = $reviewedTotal > 0
-            ? Question::query()
-                ->whereIn('id', $reviewedQuestionIds)
-                ->whereIn('status', ['rechazado', 'rechazado_permanentemente'])
-                ->count()
-            : 0;
-
-        $questionsToImprove = $reviewedTotal > 0
-            ? Question::query()
-                ->whereIn('id', $reviewedQuestionIds)
-                ->whereIn('status', ['necesita_correccion', 'fallo_comparativo'])
-                ->count()
-            : 0;
-
-        $otherReviewedQuestions = max(
-            0,
-            $reviewedTotal
-                - $approvedQuestions
-                - $rejectedQuestions
-                - $questionsToImprove
-        );
-
-        /*
-        |--------------------------------------------------------------------------
-        | Prompts propuestos por este validador
-        |--------------------------------------------------------------------------
-        |
-        | Requiere prompts.owner_id, agregado por la migración entregada junto
-        | con estos archivos.
-        |
-        */
-        $ownedPrompts = Prompt::query()
-            ->where('owner_id', $user->id);
-
-        $promptsTotal = (clone $ownedPrompts)->count();
-
-        $approvedPrompts = (clone $ownedPrompts)
-            ->where('status', 'active')
-            ->count();
-
-        $rejectedPrompts = (clone $ownedPrompts)
-            ->where(function ($query): void {
-                $query->where('review_outcome', Prompt::OUTCOME_REJECTED)
-                    ->orWhere(function ($legacyQuery): void {
-                        $legacyQuery->whereNull('review_outcome')
-                            ->where('status', Prompt::STATUS_REJECTED);
-                    });
-            })
-            ->count();
-
-        /*
-         * El resultado complementario separa una mejora académica de un fallo
-         * técnico sin modificar los tres estados históricos de prompts.status.
-         */
-        $promptsToImprove = (clone $ownedPrompts)
-            ->where('review_outcome', Prompt::OUTCOME_NEEDS_IMPROVEMENT)
-            ->count();
-
-        $failedPrompts = (clone $ownedPrompts)
-            ->where('review_outcome', Prompt::OUTCOME_VALIDATION_FAILED)
-            ->count();
-
-        $pendingPrompts = max(
-            0,
-            $promptsTotal
-                - $approvedPrompts
-                - $rejectedPrompts
-                - $promptsToImprove
-                - $failedPrompts
-        );
-
-        /*
-        |--------------------------------------------------------------------------
-        | Preguntas pendientes de validar
-        |--------------------------------------------------------------------------
-        |
-        | Son preguntas asignadas al validador y que se encuentran en
-        | en_revision_humana.
-        |
-        */
-        $pendingToValidate = Question::query()
-            ->where('assigned_validator_id', $user->id)
-            ->where('status', 'en_revision_humana')
-            ->count();
+        $questionStats = [];
+        foreach (ValidatorDashboardFilters::QUESTIONS as $filter => $label) {
+            $questionStats[$filter] = ValidatorDashboardFilters::questions($user, $filter)->count();
+        }
+        $promptStats = [];
+        foreach (ValidatorDashboardFilters::PROMPTS as $filter => $label) {
+            $promptStats[$filter] = ValidatorDashboardFilters::prompts($user, $filter)->count();
+        }
 
         return [
             /*
              * Se conservan las claves anteriores para no romper cualquier
              * referencia existente.
              */
-            'pending_validation' => $pendingToValidate,
+            'pending_validation' => $questionStats['pending_to_validate'],
 
             'questions' => Question::query()->count(),
 
@@ -384,23 +313,8 @@ class DashboardController extends Controller
              * pending_to_validate se utiliza también como una categoría
              * independiente del pastel del dashboard del validador.
              */
-            'validatorQuestionStats' => [
-                'pending_to_validate' => $pendingToValidate,
-                'total_reviewed' => $reviewedTotal,
-                'approved' => $approvedQuestions,
-                'rejected' => $rejectedQuestions,
-                'to_improve' => $questionsToImprove,
-                'other_reviewed' => $otherReviewedQuestions,
-            ],
-
-            'validatorPromptStats' => [
-                'total_submitted' => $promptsTotal,
-                'approved' => $approvedPrompts,
-                'rejected' => $rejectedPrompts,
-                'to_improve' => $promptsToImprove,
-                'failed' => $failedPrompts,
-                'pending' => $pendingPrompts,
-            ],
+            'validatorQuestionStats' => $questionStats,
+            'validatorPromptStats' => $promptStats,
 
             'statusDistribution' => collect(),
             'topDisagreeingCriteria' => collect(),
@@ -424,69 +338,18 @@ class DashboardController extends Controller
         | Incidencias de preguntas / IA
         |--------------------------------------------------------------------------
         */
-        $questionTechnicalStatuses = [
-            'error_validacion_ai',
-            'fallo_comparativo',
-        ];
-
-        $questionIncidentCounts = Question::query()
-            ->whereIn('status', $questionTechnicalStatuses)
+        $errorQuestions = TechnicalIndicators::records('questions_with_errors');
+        $questionIncidentCounts = (clone $errorQuestions)
             ->select('status', DB::raw('COUNT(*) AS total'))
             ->groupBy('status')
             ->pluck('total', 'status');
 
         $questionsWithTechnicalErrors = (int) $questionIncidentCounts->sum();
-
-        $questionsInAiProcess = Question::query()
-            ->whereIn('status', [
-                'en_validacion_ai',
-                'en_validacion_comparativa',
-            ])
-            ->count();
-
-        /*
-        |--------------------------------------------------------------------------
-        | Cola de Laravel
-        |--------------------------------------------------------------------------
-        |
-        | Se comprueba la existencia de las tablas antes de consultarlas para
-        | evitar errores en entornos donde no estén instaladas.
-        |
-        */
-        $queuedJobs = 0;
-        $runningJobs = 0;
-        $failedJobs = 0;
-
-        if (Schema::hasTable('jobs')) {
-            $queuedJobs = DB::table('jobs')
-                ->whereNull('reserved_at')
-                ->count();
-
-            $runningJobs = DB::table('jobs')
-                ->whereNotNull('reserved_at')
-                ->count();
-        }
-
-        if (Schema::hasTable('failed_jobs')) {
-            $failedJobs = DB::table('failed_jobs')->count();
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Validaciones con failure_reason
-        |--------------------------------------------------------------------------
-        */
-        $validationFailures = 0;
-
-        if (
-            Schema::hasTable('validations')
-            && Schema::hasColumn('validations', 'failure_reason')
-        ) {
-            $validationFailures = DB::table('validations')
-                ->whereNotNull('failure_reason')
-                ->where('failure_reason', '<>', '')
-                ->count();
-        }
+        $questionsInAiProcess = TechnicalIndicators::records('questions_processing_ai')->count();
+        $queuedJobs = TechnicalIndicators::records('queued_jobs')->count();
+        $runningJobs = TechnicalIndicators::records('running_jobs')->count();
+        $failedJobs = TechnicalIndicators::records('failed_jobs')->count();
+        $validationFailures = TechnicalIndicators::records('validation_failures')->count();
 
         /*
         |--------------------------------------------------------------------------
@@ -498,16 +361,10 @@ class DashboardController extends Controller
         |
         */
         $recentQuestionIncidents = Question::query()
-            ->whereIn('status', $questionTechnicalStatuses)
+            ->whereIn('status', TechnicalIndicators::ERROR_STATUSES)
             ->latest('updated_at')
             ->limit(8)
-            ->get([
-                'id',
-                'code',
-                'career_id',
-                'status',
-                'updated_at',
-            ]);
+            ->get(['id', 'code', 'career_id', 'status', 'updated_at']);
 
         $latestFailureReasons = collect();
 

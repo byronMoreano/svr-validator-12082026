@@ -44,8 +44,8 @@
             </h2>
 
 
-            @if(auth()->user()->role === 'autor')
-
+            @if(in_array(auth()->user()->role, ['autor', 'administrador'], true))
+                <div class="flex flex-wrap items-center justify-center gap-3">
                 @can('create', App\Models\Question::class)
 
                     <a
@@ -90,6 +90,15 @@
 
                 @endcan
 
+                    <a href="{{ route('questions-upload.create') }}"
+                       class="inline-flex items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-xs font-semibold uppercase tracking-wider shadow-sm transition hover:opacity-90"
+                       style="background:#EEF3F8;color:#1F4269;border-color:#CBD9E7;">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>
+                        </svg>
+                        Carga masiva de preguntas
+                    </a>
+                </div>
             @endif
 
         </div>

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Question;
-use Illuminate\Http\Request;
+use App\Models\ValidationDisagreement;
 use Illuminate\Support\Facades\DB;
 use App\Models\User; // Asegúrate de importar User si lo necesitas (aunque no se usa en este método)
 
@@ -58,12 +58,38 @@ logger()->info('Status Chart Data: ', $statusChartData);
         
 //dd($totalQuestions);
 
+        $topDisagreeingCriteria = ValidationDisagreement::query()
+            ->select('criterion_id', DB::raw('count(*) as total'))
+            ->groupBy('criterion_id')
+            ->orderByDesc('total')
+            ->orderBy('criterion_id')
+            ->with('criterion:id,text')
+            ->limit(5)
+            ->get();
+
+        $disagreementsByUser = ValidationDisagreement::query()
+            ->select('human_validator_id', DB::raw('count(*) as total'))
+            ->groupBy('human_validator_id')
+            ->orderByDesc('total')
+            ->orderBy('human_validator_id')
+            ->with('humanValidator:id,name,email')
+            ->get();
+
+        $disagreementsByEngine = ValidationDisagreement::query()
+            ->select('ai_engine', DB::raw('count(*) as total'))
+            ->groupBy('ai_engine')
+            ->orderBy('ai_engine')
+            ->pluck('total', 'ai_engine');
+
         // Pasar los datos a la vista
         return view('admin.analytics.index', compact(
             'statusCounts',
             'totalQuestions',
             'statusChartData',
-            'validationActivityData'
+            'validationActivityData',
+            'topDisagreeingCriteria',
+            'disagreementsByUser',
+            'disagreementsByEngine'
         ));
     }
 }

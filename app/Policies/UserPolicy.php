@@ -23,12 +23,14 @@ class UserPolicy
     // Un administrador puede editar a otros usuarios, pero no a otros administradores.
     public function update(User $currentUser, User $targetUser): bool
     {
-        return $currentUser->role === 'administrador' && $targetUser->role !== 'administrador';
+        return $currentUser->role === 'administrador' && $targetUser->role !== 'administrador'
+            && !\App\Services\AiProfiles::catalogRole($targetUser->role);
     }
 
     // Un administrador puede eliminar a otros usuarios, pero no a otros administradores.
     public function delete(User $currentUser, User $targetUser): bool
     {
-        return $currentUser->role === 'administrador' && $targetUser->role !== 'administrador';
+        return $currentUser->role === 'administrador' && $targetUser->role !== 'administrador'
+            && !\App\Services\AiProfiles::catalogRole($targetUser->role);
     }
 }

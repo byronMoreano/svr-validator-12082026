@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\MetaValidatePrompt;
 use App\Models\Prompt;
+use App\Services\ValidatorDashboardFilters;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -76,14 +77,17 @@ class PromptProposalController extends Controller
     /**
      * Lista únicamente los prompts propuestos por el validador autenticado.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
-        $prompts = Prompt::query()
-            ->where('owner_id', Auth::id())
-            ->latest()
-            ->paginate(15);
+        $filter = $request->query('filter', 'total_submitted');
+        abort_unless(is_string($filter), 404);
+        $prompts = ValidatorDashboardFilters::prompts($request->user(), $filter)
+            ->latest()->orderByDesc('id')->paginate(15)->withQueryString();
 
-        return view('prompts.index', compact('prompts'));
+        return view('prompts.index', [
+            'prompts' => $prompts,
+            'filterLabel' => ValidatorDashboardFilters::PROMPTS[$filter],
+        ]);
     }
 
     /**

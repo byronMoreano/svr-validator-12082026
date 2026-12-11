@@ -48,6 +48,7 @@ return new class extends Migration
             $table->enum('grado_dificultad',['muy_facil','facil','mediana','dificil','muy_dificil'])->default('mediana'); // valor esperado en el examen
             $table->enum('poder_discriminacion',['muy_alto','alto','moderado','bajo','muy_bajo'])->default('moderado');   // valor esperado en el examen
             $table->text('status')->default('borrador');
+            $table->text('bibliography')->nullable();
             $table->text('bibliografia')->nullable();   
             $table->boolean('corregido_administrador')->nullable(); 
             $table->text('comentario_administrador')->nullable();  

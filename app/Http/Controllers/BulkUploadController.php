@@ -78,9 +78,12 @@ Codificación:           Guarda el archivo con codificación UTF-8 para asegurar
         $validated = $request->validate(['questions_file' => 'required|file|mimes:csv,txt|max:2048']);
         $path = $validated['questions_file']->store('questions-uploads');
         
+        if (!$path) {
+            return back()->withErrors(['questions_file' => 'No se pudo guardar el archivo de carga.']);
+        }
         ProcessQuestionsCsv::dispatch($path, Auth::id())->onQueue('low');
 
-        return redirect()->route('dashboard')->with('status', 'Archivo de preguntas recibido. Se está procesando en segundo plano.');
+        return redirect()->route('questions.index')->with('status', 'CSV recibido en la cola low. Las preguntas importadas aparecerán como borradores al actualizar este listado.');
     }
     
     /**

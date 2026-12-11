@@ -3,9 +3,7 @@
 namespace App\Services;
 
 use App\Models\Question;
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use JsonException;
@@ -14,7 +12,7 @@ use Throwable;
 class ValidationParserService
 {
     public function __construct(
-        private readonly ParameterService $parameters
+        private readonly AiProfiles $profiles
     ) {
     }
 
@@ -52,7 +50,7 @@ class ValidationParserService
                 );
             }
 
-            $aiValidator = $this->getOrCreateAiValidator();
+            $aiValidator = $this->profiles->account($engineName);
 
             DB::transaction(
                 function () use (
@@ -136,45 +134,6 @@ class ValidationParserService
 
             return false;
         }
-    }
-
-    /**
-     * Obtiene o crea el usuario técnico utilizado por las validaciones IA.
-     */
-    private function getOrCreateAiValidator(): User
-    {
-        $email = $this->parameters->string(
-            'ai.validator.email',
-            'ai@svr.com'
-        );
-
-        $name = $this->parameters->string(
-            'ai.validator.name',
-            'AI Validator'
-        );
-
-        if ($email === null || trim($email) === '') {
-            throw new InvalidArgumentException(
-                'El parámetro ai.validator.email no puede estar vacío.'
-            );
-        }
-
-        if ($name === null || trim($name) === '') {
-            $name = 'AI Validator';
-        }
-
-        return User::query()->firstOrCreate(
-            [
-                'email' => trim($email),
-            ],
-            [
-                'name' => trim($name),
-                'password' => Hash::make(
-                    str()->random(40)
-                ),
-                'role' => 'validador',
-            ]
-        );
     }
 
     /**
