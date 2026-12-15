@@ -38,6 +38,7 @@ class ValidationController extends Controller
     private const REVIEWABLE_STATUSES = [
         'revisado_por_ai',
         'revisado_comparativo',
+        'pendiente_de_revision',
         'en_revision_humana',
     ];
 
@@ -276,13 +277,16 @@ class ValidationController extends Controller
                 [
                     'revisado_por_ai',
                     'revisado_comparativo',
+                    'pendiente_de_revision',
                 ],
                 true
             )
         ) {
-            Question::query()->whereKey($question->id)
-                ->whereIn('status', ['revisado_por_ai', 'revisado_comparativo'])
+            $opened = Question::whereKey($question->id)
+                ->where('assigned_validator_id', $question->assigned_validator_id)
+                ->where('status', $question->status)
                 ->update(['status' => 'en_revision_humana']);
+            abort_unless($opened, 409, 'El reactivo cambió. Actualice la bandeja.');
         }
 
         return view(

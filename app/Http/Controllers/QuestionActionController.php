@@ -48,14 +48,10 @@ class QuestionActionController extends Controller
             abort(403, 'No eres el autor de esta pregunta.');
         }
 
-        // 1. Devolver la pregunta a 'borrador'
-        // (La política de 'update' ahora permitirá editarla)
-        $question->status = 'borrador';
-        
-        // 2. Opcional: Reiniciar el temporizador
-        $question->created_at = now(); 
-        
-        $question->save();
+        // Un enlace antiguo no puede reabrir una decisión definitiva.
+        $changed = Question::whereKey($question->id)->whereIn('status', ['borrador', 'en_espera'])
+            ->update(['status' => 'borrador', 'created_at' => now()]);
+        abort_unless($changed, 409, 'El reactivo ya no está en espera.');
 
         // 3. Redirigir a la página de edición
         return redirect()->route('questions.edit', $question)

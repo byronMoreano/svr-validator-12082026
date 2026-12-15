@@ -18,7 +18,9 @@ class AnalyticsController extends Controller
         // Definir todos los estados posibles
         $statuses = [
             'borrador', 'en_validacion_ai', 'en_validacion_comparativa', 
-            'revisado_por_ai', 'en_revision_humana', 'aprobado', 'rechazado', 'en_espera',
+            'revisado_por_ai', 'revisado_comparativo', 'error_validacion_ai', 'fallo_comparativo',
+            'pendiente_de_revision', 'en_revision_humana', 'necesita_correccion',
+            'aprobado', 'activo', 'rechazado', 'rechazado_permanentemente',
         ];
 
         // 1. Obtener conteos de la BD
@@ -45,11 +47,11 @@ logger()->info('Status Chart Data: ', $statusChartData);
         // Preparar datos para el gráfico de "Actividad de Validación"
         // (Asegura que las claves existan para evitar errores)
         $validationActivityData = [
-            'labels' => ['En Validación (IA)', 'En Revisión (Humana)', 'Aprobado'],
+            'labels' => ['En Validación (IA)', 'Pendientes y en revisión', 'Aprobadas y activas'],
             'data' => [
                 ($statusCounts['en_validacion_ai'] ?? 0) + ($statusCounts['en_validacion_comparativa'] ?? 0),
-                $statusCounts['en_revision_humana'] ?? 0,
-                $statusCounts['aprobado'] ?? 0,
+                $statusCounts['pendiente_de_revision'] + $statusCounts['en_revision_humana'],
+                $statusCounts['aprobado'] + $statusCounts['activo'],
             ],
         ];
 

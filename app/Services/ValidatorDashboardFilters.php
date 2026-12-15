@@ -32,7 +32,7 @@ class ValidatorDashboardFilters
         abort_unless(isset(self::QUESTIONS[$filter]), 404);
         $query = Question::query();
         if ($filter === 'pending_to_validate') {
-            return $query->where('assigned_validator_id', $user->id)->where('status', 'en_revision_humana');
+            return $query->where('assigned_validator_id', $user->id)->whereIn('status', ['pendiente_de_revision', 'en_revision_humana']);
         }
 
         $query->where(function (Builder $reviewed) use ($user) {
@@ -40,7 +40,7 @@ class ValidatorDashboardFilters
                 ->orWhere('validation_report->originality_review->reviewer_id', $user->id);
         });
         $groups = [
-            'approved' => ['aprobado'],
+            'approved' => ['aprobado', 'activo'],
             'rejected' => ['rechazado', 'rechazado_permanentemente'],
             'to_improve' => ['necesita_correccion', 'fallo_comparativo'],
         ];

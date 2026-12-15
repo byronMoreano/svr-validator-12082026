@@ -945,6 +945,9 @@
                                                         )
                                                     }}
                                                 </span>
+                                                @if($question->status === 'fallo_comparativo')
+                                                    <small class="block text-xs">{{ $question->revision_feedback ?: 'La comparación no pudo completarse.' }}</small>
+                                                @endif
                                                 @if(auth()->user()->role === 'autor' && (int) $question->author_id === (int) auth()->id()
                                                     && in_array($question->status, ['rechazado', 'rechazado_permanentemente', 'necesita_correccion'], true))
                                                     <a href="{{ route('questions.show', $question) }}#dictamen-humano"
@@ -967,7 +970,26 @@
                                              - Nombre del validador asignado.
                                         ================================================== --}}
 
-                                        @if($question->status === 'en_revision_humana')
+                                        @if(auth()->user()->role === 'administrador' && in_array($question->status, ['aprobado', 'rechazado'], true))
+                                            <td colspan="4" class="question-table-cell">
+                                                @if($question->status === 'aprobado')
+                                                    <form method="POST" action="{{ route('admin.questions.activate', $question) }}">
+                                                        @csrf @method('PATCH')
+                                                        <button type="submit" class="rounded-lg border px-3 py-2 font-semibold text-green-800">Activar reactivo</button>
+                                                    </form>
+                                                @else
+                                                    <details>
+                                                        <summary class="cursor-pointer font-semibold text-red-800">Confirmar rechazo permanente</summary>
+                                                        <form method="POST" action="{{ route('admin.questions.reject_permanently', $question) }}" class="mt-2 space-y-2">
+                                                            @csrf @method('PATCH')
+                                                            <textarea class="w-full rounded-lg" name="motivo" aria-label="Motivo del rechazo permanente" placeholder="Motivo para el autor" rows="2" required maxlength="2000"></textarea>
+                                                            <label class="block"><input type="checkbox" name="confirmar" value="1" required> Confirmo el cierre definitivo de {{ $question->code }}</label>
+                                                            <button class="rounded-lg border px-3 py-2 font-semibold text-red-800" type="submit">Cerrar definitivamente</button>
+                                                        </form>
+                                                    </details>
+                                                @endif
+                                            </td>
+                                        @elseif($question->status === 'en_revision_humana')
 
                                             <td
                                                 colspan="4"
@@ -1072,6 +1094,8 @@
                                             )
 
                                                 @php
+                                                    $hasAiError = $question->status === 'error_validacion_ai';
+                                                    $selectedEngine = $hasAiError ? $question->failedAiEngine() : 'chatgpt';
                                                     $validationFormId =
                                                         'validate-question-'
                                                         . $question->id;
@@ -1109,6 +1133,8 @@
                                                         <select
                                                             form="{{ $validationFormId }}"
                                                             name="ai_engine"
+                                                            autocomplete="off"
+                                                            aria-label="Modelo para {{ $question->code }}"
                                                             class="
                                                                 validation-select
                                                                 validation-model-select
@@ -1117,11 +1143,15 @@
                                                             required
                                                         >
 
-                                                            <option value="chatgpt">
+                                                            @if($hasAiError && $selectedEngine === null)
+                                                                <option value="" selected disabled>Sin identificar</option>
+                                                            @endif
+
+                                                            <option value="chatgpt" @selected($selectedEngine === 'chatgpt')>
                                                                 ChatGPT
                                                             </option>
 
-                                                            <option value="gemini">
+                                                            <option value="gemini" @selected($selectedEngine === 'gemini')>
                                                                 Gemini
                                                             </option>
 
@@ -1415,6 +1445,7 @@
                                                 [
                                                     'revisado_por_ai',
                                                     'revisado_comparativo',
+                                                    'pendiente_de_revision',
                                                 ],
                                                 true
                                             )
@@ -1435,58 +1466,28 @@
                                                     "
                                                 >
 
-                                                    @can(
-                                                        'assignValidator',
-                                                        $question
-                                                    )
-
-                                                        <form
-                                                            method="POST"
-                                                            action="{{
-                                                                route(
-                                                                    'admin.questions.assign_validator',
-                                                                    $question
-                                                                )
-                                                            }}"
-                                                        >
-
-                                                            @csrf
-                                                            @method('PATCH')
-
-
-                                                            <button
-                                                                type="submit"
-                                                                class="
-                                                                    inline-flex
-                                                                    items-center
-                                                                    justify-center
-                                                                    rounded-lg
-                                                                    border
-                                                                    px-3
-                                                                    py-1.5
-                                                                    text-xs
-                                                                    font-semibold
-                                                                    transition
-                                                                    hover:opacity-80
-                                                                "
-                                                                style="
-                                                                    background:#EEF8F2;
-                                                                    color:#2E7D5A;
-                                                                    border-color:#BDDACB;
-                                                                "
-                                                            >
-                                                                {{
-                                                                    $question
-                                                                        ->assigned_validator_id
-                                                                        ? 'Reasignar'
-                                                                        : 'Asignar'
-                                                                }}
-                                                            </button>
-
-                                                        </form>
-
+                                                    @can('assignValidator', $question)
+                                                        <div class="flex flex-wrap items-center justify-center gap-2">
+                                                            <form method="POST" action="{{ route('admin.questions.assign_validator', $question) }}">
+                                                                @csrf @method('PATCH')
+                                                                <select required name="validator_id" aria-label="Validador de {{ $question->code }}" class="rounded-lg text-sm">
+                                                                    <option value="">Seleccionar validador</option>
+                                                                    @foreach(($reviewers ?? []) as $reviewer)
+                                                                        @if(in_array((int) $reviewer->career_id, [(int) $question->career_id, 999999], true))
+                                                                            <option value="{{ $reviewer->id }}">{{ $reviewer->name }}</option>
+                                                                        @endif
+                                                                    @endforeach
+                                                                </select>
+                                                                <button class="rounded-lg border p-2 text-sm" type="submit">{{ $question->assigned_validator_id ? 'Reasignar' : 'Asignar' }}</button>
+                                                            </form>
+                                                            @if($question->status !== 'pendiente_de_revision')
+                                                                <form method="POST" action="{{ route('admin.questions.send_to_review', $question) }}">
+                                                                    @csrf @method('PATCH')
+                                                                    <button type="submit" class="rounded-lg border p-2 text-sm">Enviar a revisión</button>
+                                                                </form>
+                                                            @endif
+                                                        </div>
                                                     @endcan
-
 
                                                     @can('review', $question)
 
@@ -1537,6 +1538,7 @@
                                                 [
                                                     'revisado_por_ai',
                                                     'revisado_comparativo',
+                                                    'pendiente_de_revision',
                                                 ],
                                                 true
                                             )

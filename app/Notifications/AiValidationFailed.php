@@ -64,7 +64,9 @@ class AiValidationFailed extends Notification implements ShouldQueue
                         ->line('> ' . $this->errorMessage);
         }
 
-        $mailMessage->line('Hemos revertido el estado de la pregunta a "borrador" para que puedas intentarlo de nuevo. Si el problema persiste, por favor, contacta a soporte.')
+        $mailMessage->line($this->engineName === 'ChatGPT + Gemini'
+                        ? 'La comparación falló. Puedes reintentar desde Mis preguntas o elegir un solo motor.'
+                        : 'La pregunta volvió a borrador. Puedes volver a intentarlo.')
                     ->action('Volver a Mis Preguntas', $url)
                     ->line('Disculpa las molestias ocasionadas.');
 

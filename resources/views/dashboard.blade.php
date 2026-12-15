@@ -66,77 +66,33 @@
 
                     <div class="author-dashboard-grid">
 
-                        {{-- KPI STACK --}}
-
-                        <div class="author-kpi-stack">
-
-                            <a
-                                href="{{ route('questions.index') }}"
-                                class="dashboard-kpi-card author-kpi-card"
-                                title="Ver todas mis preguntas"
-                            >
-                                <div class="dashboard-kpi-number">
-                                    {{ $viewData['kpis']['total'] ?? 0 }}
-                                </div>
-
-                                <div class="dashboard-kpi-label">
-                                    Total Creadas
-                                </div>
+                        @php
+                            $authorLabels = \App\Http\Controllers\QuestionController::QUESTION_STATUSES;
+                            $authorCounts = collect($viewData['statusDistribution'] ?? []);
+                            $authorColors = [
+                                    'borrador' => '#1F4269', 'error_validacion_ai' => '#B42332',
+                                    'aprobado' => '#2E7D5A', 'en_revision_humana' => '#D8922E',
+                                    'en_validacion_ai' => '#397CB2', 'revisado_por_ai' => '#247C80',
+                                    'necesita_correccion' => '#A45522', 'fallo_comparativo' => '#833E67',
+                                    'en_validacion_comparativa' => '#6956A2', 'revisado_comparativo' => '#57755A',
+                                    'rechazado' => '#71372E', 'rechazado_permanentemente' => '#492834',
+                                    'activo' => '#126858', 'pendiente_de_revision' => '#5C6B82',
+                                ];
+                        @endphp
+                        <nav class="author-kpi-stack" aria-label="Mis preguntas por estado">
+                            <a class="dashboard-kpi-card author-kpi-card author-total" href="{{ route('questions.index') }}">
+                                <span class="dashboard-kpi-number">{{ (int) $authorCounts->sum() }}</span>
+                                <span class="dashboard-kpi-label">Total creadas</span>
                             </a>
-
-                            <a
-                                href="{{ route('questions.index', ['filter_status' => 'borrador']) }}"
-                                class="dashboard-kpi-card author-kpi-card"
-                                title="Ver mis preguntas en borrador"
-                            >
-                                <div
-                                    class="dashboard-kpi-number"
-                                    style="color:#6F4E37;"
-                                >
-                                    {{ $viewData['kpis']['borradores'] ?? 0 }}
-                                </div>
-
-                                <div class="dashboard-kpi-label">
-                                    Borradores
-                                </div>
-                            </a>
-
-                            <a
-                                href="{{ route('questions.index', ['filter_status' => 'en_revision_humana']) }}"
-                                class="dashboard-kpi-card author-kpi-card"
-                                title="Ver mis preguntas en revisión humana"
-                            >
-                                <div
-                                    class="dashboard-kpi-number"
-                                    style="color:#D8922E;"
-                                >
-                                    {{ $viewData['kpis']['en_revision'] ?? 0 }}
-                                </div>
-
-                                <div class="dashboard-kpi-label">
-                                    En Revisión
-                                </div>
-                            </a>
-
-                            <a
-                                href="{{ route('questions.index', ['filter_status' => 'aprobado']) }}"
-                                class="dashboard-kpi-card author-kpi-card"
-                                title="Ver mis preguntas aprobadas"
-                            >
-                                <div
-                                    class="dashboard-kpi-number"
-                                    style="color:#2E7D5A;"
-                                >
-                                    {{ $viewData['kpis']['aprobadas'] ?? 0 }}
-                                </div>
-
-                                <div class="dashboard-kpi-label">
-                                    Aprobadas
-                                </div>
-                            </a>
-
-                        </div>
-
+                            @foreach($authorLabels as $status => $label)
+                                <a class="dashboard-kpi-card author-kpi-card"
+                                   href="{{ route('questions.index', ['filter_status' => $status]) }}"
+                                   style="--status-color: {{ $authorColors[$status] ?? '#607589' }}">
+                                    <span class="dashboard-kpi-number">{{ (int) $authorCounts->get($status, 0) }}</span>
+                                    <span class="dashboard-kpi-label">{{ $label }}</span>
+                                </a>
+                            @endforeach
+                        </nav>
 
                         {{-- PASTEL ESTADOS --}}
 
@@ -150,15 +106,30 @@
                                     </h3>
 
                                     <p class="dashboard-panel-subtitle">
-                                        Cantidad de tus preguntas en cada estado.
+                                        Selecciona un segmento o un estado para ver tus preguntas.
                                     </p>
                                 </div>
 
                             </div>
 
-                            <div class="author-chart-wrapper">
-                                <canvas id="authorStatusPieChart"></canvas>
-                            </div>
+                            @if(count($viewData['statusDistribution'] ?? []))
+                                <div class="author-chart-wrapper">
+                                    <canvas id="authorStatusPieChart" aria-hidden="true"></canvas>
+                                </div>
+                                <nav class="author-status-links" aria-label="Leyenda del gráfico">
+                                    @foreach($viewData['statusDistribution'] as $status => $total)
+                                        <a href="{{ route('questions.index', ['filter_status' => $status]) }}"
+                                           data-label="{{ $authorLabels[$status] ?? ucfirst(str_replace('_', ' ', $status)) }}"
+                                           data-total="{{ (int) $total }}"
+                                           style="--status-color: {{ $authorColors[$status] ?? '#607589' }}">
+                                            {{ $authorLabels[$status] ?? ucfirst(str_replace('_', ' ', $status)) }}
+                                            <strong>{{ (int) $total }}</strong>
+                                        </a>
+                                    @endforeach
+                                </nav>
+                            @else
+                                <p>Aún no has creado preguntas.</p>
+                            @endif
 
                         </section>
 
@@ -1358,32 +1329,91 @@
         .author-dashboard-grid {
             display: grid;
             grid-template-columns:
-                minmax(260px, 0.82fr)
-                minmax(420px, 1.18fr);
-            gap: 38px;
+                minmax(0, 1.25fr)
+                minmax(0, 1fr);
+            gap: 22px;
             align-items: stretch;
         }
 
         .author-kpi-stack {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
+            display: grid;
+            /* 60 % del ancho anterior, descontando los dos espacios de 12 px. */
+            grid-template-columns: repeat(3, calc(20% - 4.8px));
+            justify-content: space-between;
+            align-content: space-between;
+            row-gap: 37.5px;
         }
 
         .author-kpi-card {
-            min-height: 96px;
+            min-height: 81.6px;
+            box-sizing: border-box;
+            padding: 5px 6px;
+            text-align: center;
+            border-top: 3px solid var(--status-color, #1F4269);
+        }
+
+        .author-kpi-card .dashboard-kpi-number { font-size: 1.625rem; color: var(--status-color, #1F4269); }
+        .author-kpi-card .dashboard-kpi-label {
+            margin-top: 3px;
+            font-size: 1rem;
+            line-height: 1.18;
+            color: #425468;
+            overflow-wrap: anywhere;
+        }
+
+        .author-total { background: #1F4269; }
+        .author-total .dashboard-kpi-number, .author-total .dashboard-kpi-label { color: white; }
+
+        @media (max-width: 700px) {
+            .author-kpi-stack {
+                grid-template-columns: repeat(2, calc(30% - 2.4px));
+                row-gap: 31.3143px;
+            }
+            .author-total { grid-column: 1 / -1; width: 60%; justify-self: center; }
         }
 
         .author-chart-panel {
+            min-width: 0;
             min-height: 426px;
             display: flex;
             flex-direction: column;
         }
 
+        .author-status-links {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 4px 16px;
+            margin-top: 12px;
+        }
+
+        .author-status-links a {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            min-height: 40px;
+            color: #1F4269;
+        }
+
+        .author-status-links a::before {
+            content: "";
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: var(--status-color);
+        }
+
+        .author-status-links a:hover { text-decoration: underline; }
+        .author-status-links a:focus-visible, .author-kpi-card:focus-visible {
+            outline: 3px solid #397CB2;
+            outline-offset: 2px;
+        }
+
         .author-chart-wrapper {
             position: relative;
             flex: 1;
-            min-height: 330px;
+            min-width: 0;
+            min-height: 290px;
         }
 
 
@@ -1527,97 +1557,36 @@
                     'DOMContentLoaded',
                     function () {
 
-                        const statusData =
-                            @json($viewData['statusDistribution'] ?? []);
+                        const canvas = document.getElementById('authorStatusPieChart');
+                        if (!canvas || typeof Chart === 'undefined') return;
 
-                        const statusChartCtx =
-                            document.getElementById(
-                                'authorStatusPieChart'
-                            );
-
-
-                        if (!statusChartCtx) {
-                            return;
-                        }
-
-
-                        const labels =
-                            Object.keys(statusData)
-                                .map(
-                                    status =>
-                                        status
-                                            .replace(/_/g, ' ')
-                                            .replace(
-                                                /\b\w/g,
-                                                letter =>
-                                                    letter.toUpperCase()
-                                            )
-                                );
-
-
-                        const values =
-                            Object.values(statusData);
-
-
-                        new Chart(
-                            statusChartCtx,
-                            {
-                                type: 'doughnut',
-
-                                data: {
-                                    labels: labels,
-
-                                    datasets: [
-                                        {
-                                            data: values,
-
-                                            backgroundColor: [
-                                                '#1F4269',
-                                                '#6F4E37',
-                                                '#2E7D5A',
-                                                '#D8922E',
-                                                '#8FA9C1',
-                                                '#9E8572',
-                                                '#5F9B7E',
-                                                '#E1B768',
-                                                '#587A9D',
-                                                '#A88C79',
-                                                '#79AD91',
-                                                '#C98A45',
-                                            ],
-
-                                            borderColor: '#FFFFFF',
-
-                                            borderWidth: 2,
-                                        },
-                                    ],
+                        // La leyenda funciona sin JavaScript y conserva el orden de los segmentos.
+                        const links = Array.from(document.querySelectorAll('.author-status-links a'));
+                        new Chart(canvas, {
+                            type: 'doughnut',
+                            data: {
+                                labels: links.map(link => link.dataset.label),
+                                datasets: [{
+                                    data: links.map(link => Number(link.dataset.total)),
+                                    backgroundColor: links.map(link => link.style.getPropertyValue('--status-color').trim()),
+                                    borderColor: '#FFFFFF',
+                                    borderWidth: 2,
+                                }],
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                cutout: '58%',
+                                plugins: { legend: { display: false } },
+                                interaction: { mode: 'nearest', intersect: true },
+                                onHover(event, hits) {
+                                    canvas.style.cursor = hits.length ? 'pointer' : 'default';
                                 },
-
-                                options: {
-                                    responsive: true,
-
-                                    maintainAspectRatio: false,
-
-                                    cutout: '58%',
-
-                                    plugins: {
-                                        legend: {
-                                            position: 'bottom',
-
-                                            labels: {
-                                                usePointStyle: true,
-                                                boxWidth: 8,
-                                                padding: 12,
-                                                font: {
-                                                    size: 14,
-                                                },
-                                            },
-                                        },
-                                    },
+                                onClick(event, hits) {
+                                    if (hits.length) links[hits[0].index].click();
                                 },
-                            }
-                        );
-
+                            },
+                        });
                     }
                 );
 

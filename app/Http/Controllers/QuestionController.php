@@ -28,7 +28,7 @@ class QuestionController extends Controller
      * Deben permanecer sincronizados con la restricción CHECK
      * questions_status_check de PostgreSQL.
      */
-    private const QUESTION_STATUSES = [
+    public const QUESTION_STATUSES = [
         'borrador' => 'Borrador',
 
         'en_validacion_ai' =>
@@ -375,6 +375,11 @@ class QuestionController extends Controller
         return view(
             'admin.questions.index',
             [
+                'reviewers' => $user?->role === 'administrador'
+                    ? User::where('role', 'validador')->where('activo', true)->orderBy('name')
+                        ->get(['id', 'name', 'career_id'])
+                    : collect(),
+
                 'prompts' =>
                     $activePrompts,
 

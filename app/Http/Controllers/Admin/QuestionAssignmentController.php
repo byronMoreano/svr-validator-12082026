@@ -14,6 +14,7 @@ class QuestionAssignmentController extends Controller
     private const ASSIGNABLE_STATUSES = [
         'revisado_por_ai',
         'revisado_comparativo',
+        'pendiente_de_revision',
         'en_revision_humana',
     ];
 
@@ -80,17 +81,17 @@ class QuestionAssignmentController extends Controller
                 $validated['validator_id']
             );
 
-        $question->update([
-            'assigned_validator_id' =>
-                $validator->id,
-
-            /*
-             * Una vez asignada entra
-             * formalmente en revisión humana.
-             */
-            'status' =>
-                'en_revision_humana',
-        ]);
+        if ($question->status === 'en_revision_humana' && (int) $previousValidatorId === (int) $validator->id) {
+            return back()->with('error', 'El validador ya está revisando el reactivo.');
+        }
+        if (!in_array((int) $validator->career_id, [(int) $question->career_id, 999999], true)) {
+            return back()->with('error', 'El validador no pertenece a esta carrera.');
+        }
+        $changed = Question::whereKey($question->id)->where('status', $question->status)
+            ->where('assigned_validator_id', $previousValidatorId)
+            ->whereHas('career', fn ($q) => $q->where('is_active', true))
+            ->update(['assigned_validator_id' => $validator->id, 'status' => 'pendiente_de_revision']);
+        abort_unless($changed, 409, 'La asignación cambió o la carrera está inactiva.');
 
         logger()->info(
             'Pregunta asignada/reasignada a validador',

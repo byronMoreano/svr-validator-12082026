@@ -72,9 +72,11 @@ class QuestionSubmissionController extends Controller
             $validated['prompt_id']
             ?? null;
 
+        $reserved = false;
         try {
             DB::transaction(
                 function () use (
+                    &$reserved,
                     $question,
                     $engine,
                     $promptId
@@ -115,12 +117,14 @@ class QuestionSubmissionController extends Controller
                     |--------------------------------------------------------------------------
                     */
 
+                    $this->authorize('submit', $lockedQuestion);
                     $targetStatus =
                         $engine === 'comparative'
                             ? 'en_validacion_comparativa'
                             : 'en_validacion_ai';
 
-                    $lockedQuestion->update(['status' => $targetStatus, ]);
+                    $lockedQuestion->update(['status' => $targetStatus]);
+                    $reserved = true;
 
                     /*
                     |--------------------------------------------------------------------------
@@ -205,27 +209,13 @@ class QuestionSubmissionController extends Controller
             |--------------------------------------------------------------------------
             */
 
-            try {
-                Question::query()
-                    ->where(
-                        'id',
-                        $question->id
-                    )
-                    ->whereIn( 'status', self::PROCESSING_STATUSES, 'and', true )
-                    ->update([
-                        'status' => 'borrador',
-                    ]);
-            } catch (Throwable $rollbackException) {
-                Log::critical(
-                    'No se pudo restaurar la pregunta después del fallo de despacho.',
-                    [
-                        'question_id' =>
-                            $question->id,
-
-                        'exception_message' =>
-                            $rollbackException->getMessage(),
-                    ]
-                );
+            // No devolver a borrador una decisión definitiva por una solicitud desactualizada.
+            if ($reserved) {
+                Question::whereKey($question->id)
+                    ->where('status', $engine === 'comparative' ? 'en_validacion_comparativa' : 'en_validacion_ai')
+                    ->update($engine === 'comparative'
+                        ? ['status' => 'fallo_comparativo', 'revision_feedback' => 'No se pudo iniciar la comparación.']
+                        : ['status' => 'borrador']);
             }
 
             return back()->with(

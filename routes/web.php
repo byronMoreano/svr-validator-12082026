@@ -496,6 +496,11 @@ Route::middleware(['auth:sanctum', 'verified'])
                         )->name('download.template');
                     });
 
+                Route::patch('/questions/{question}/activate', [QuestionStateController::class, 'activate'])
+                    ->name('questions.activate');
+                Route::patch('/questions/{question}/reject-permanently', [QuestionStateController::class, 'rejectPermanently'])
+                    ->name('questions.reject_permanently');
+
                 Route::patch(
                     '/questions/{question}/assign-validator',
                     [QuestionAssignmentController::class, 'assign']

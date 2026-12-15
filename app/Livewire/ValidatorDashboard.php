@@ -21,6 +21,7 @@ class ValidatorDashboard extends Component
     private const REVIEWABLE_STATUSES = [
         'revisado_por_ai',
         'revisado_comparativo',
+        'pendiente_de_revision',
         'en_revision_humana',
     ];
 
@@ -438,7 +439,7 @@ class ValidatorDashboard extends Component
                         $newValidator->id,
 
                     'status' =>
-                        'en_revision_humana',
+                        'pendiente_de_revision',
                 ]);
 
                 /*

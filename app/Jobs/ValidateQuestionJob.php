@@ -887,6 +887,11 @@ class ValidateQuestionJob implements ShouldQueue
         }
 
         try {
+            if ($this->engine === self::ENGINE_COMPARATIVE) {
+                app(ValidationProcessorService::class)->finalizeFailedProcessing($question, 'comparative', $exception);
+                return;
+            }
+
             $question->refresh();
 
             if (
@@ -894,7 +899,6 @@ class ValidateQuestionJob implements ShouldQueue
                     $question->status,
                     [
                         self::STATUS_PROCESSING_AI,
-                        self::STATUS_PROCESSING_COMPARATIVE,
                     ],
                     true
                 )
@@ -905,6 +909,10 @@ class ValidateQuestionJob implements ShouldQueue
             $question->update([
                 'status' =>
                     self::STATUS_ERROR_AI,
+
+                'validation_report' => array_replace($question->validation_report ?? [], [
+                    'failed_ai_engine' => $this->engine,
+                ]),
 
                 'revision_feedback' =>
                     mb_substr(

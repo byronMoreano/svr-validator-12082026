@@ -52,6 +52,29 @@ class Question extends Model
         });
     }
 
+    /** Solo identifica el intento fallido. Una validación anterior pudo usar otro motor. */
+    public function failedAiEngine(): ?string
+    {
+        if ($this->status !== 'error_validacion_ai') {
+            return null;
+        }
+
+        $engine = $this->validation_report['failed_ai_engine'] ?? null;
+        if ($engine !== null) {
+            return in_array($engine, ['chatgpt', 'gemini'], true) ? $engine : null;
+        }
+
+        // Compatibilidad con errores anteriores que identifican expresamente al proveedor.
+        $message = (string) $this->revision_feedback;
+        $gemini = preg_match('/\b(?:gemini|generativelanguage\.googleapis\.com)\b/i', $message) === 1;
+        $chatgpt = preg_match('/\b(?:chatgpt|openai|gpt-\d)/i', $message) === 1;
+        if ($gemini === $chatgpt) {
+            return null;
+        }
+
+        return $gemini ? 'gemini' : 'chatgpt';
+    }
+
     public function options(): HasMany
     {
         return $this->hasMany(Option::class);

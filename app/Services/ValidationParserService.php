@@ -203,7 +203,8 @@ class ValidationParserService
     private function extractResponses(
         array $data
     ): array {
-        $responses = $data['evaluacion']
+        $responses = $data['criteria']
+            ?? $data['evaluacion']
             ?? $data['criterios']
             ?? $data;
 

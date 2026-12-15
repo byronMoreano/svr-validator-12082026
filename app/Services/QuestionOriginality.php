@@ -26,7 +26,7 @@ class QuestionOriginality
         $matches = [];
         $hits = $compared = $semantic = 0;
         $bank = Question::query()->where('career_id', $question->career_id)
-            ->where('status', 'aprobado')->where('id', '<>', $question->id)
+            ->whereIn('status', ['aprobado', 'activo'])->where('id', '<>', $question->id)
             ->select(['id', 'code', 'stem', 'embedding_vector', 'validation_report']);
 
         foreach ($bank->lazyById(100) as $other) {

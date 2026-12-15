@@ -90,6 +90,10 @@
                     <h3 id="dictamen-titulo" class="text-lg font-bold" style="color:#1F4269;">
                         {{ $rejected ? 'Motivo del rechazo' : 'Correcciones solicitadas' }}
                     </h3>
+                    @if($question->status === 'rechazado_permanentemente')
+                        <p class="mt-3 font-semibold">Motivo del cierre definitivo</p>
+                        <p>{{ data_get(collect(data_get($question->validation_report, 'administrative_decisions', []))->last(), 'reason') ?: 'Sin motivo administrativo registrado.' }}</p>
+                    @endif
                     <label for="observaciones-validador" class="mt-3 block text-sm font-semibold">Observaciones del validador</label>
                     <textarea id="observaciones-validador" readonly rows="5" class="mt-1 w-full rounded-lg border-gray-300 text-sm" style="color:#17344D;background:#F7F9FB;">{{ filled($question->revision_feedback) ? $question->revision_feedback : 'No hay observaciones registradas para este dictamen.' }}</textarea>
                     @if(!empty($issues))

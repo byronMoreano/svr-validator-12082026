@@ -50,9 +50,10 @@ class ComparisonSubmissionController extends Controller
             $question
         );
 
+        $reserved = false;
         try {
             DB::transaction(
-                function () use ($question): void {
+                function () use ($question, &$reserved): void {
                     /*
                     |--------------------------------------------------------------------------
                     | Bloqueo pesimista
@@ -112,6 +113,7 @@ class ComparisonSubmissionController extends Controller
                     $lockedQuestion->update([
                         'status' => 'en_validacion_comparativa',
                     ]);
+                    $reserved = true;
 
                     /*
                     |--------------------------------------------------------------------------
@@ -164,6 +166,11 @@ class ComparisonSubmissionController extends Controller
              * La transacción revierte automáticamente el cambio
              * de estado si el fallo ocurrió antes del commit.
              */
+
+            if ($reserved) {
+                Question::whereKey($question->id)->where('status', 'en_validacion_comparativa')
+                    ->update(['status' => 'fallo_comparativo', 'revision_feedback' => 'No se pudo iniciar la comparación.']);
+            }
 
             return back()
                 ->with(

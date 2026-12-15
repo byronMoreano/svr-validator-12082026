@@ -183,9 +183,11 @@ class ValidationProcessorService
         |--------------------------------------------------------------------------
         */
 
-        $question->update([
-            'status' => $targetStatus,
-        ]);
+        $expected = $engineName === 'ChatGPT + Gemini' ? 'en_validacion_comparativa' : 'en_validacion_ai';
+        if (!Question::whereKey($question->id)->where('status', $expected)->update(['status' => $targetStatus])) {
+            return;
+        }
+        $question->refresh();
 
         Log::info(
             'Pregunta finalizada correctamente.',
@@ -286,44 +288,19 @@ class ValidationProcessorService
         |--------------------------------------------------------------------------
         */
 
-        $alreadyDraft = (
-            $question->status === self::STATUS_DRAFT
-        );
-
-        /*
-        |--------------------------------------------------------------------------
-        | Restaurar a borrador
-        |--------------------------------------------------------------------------
-        */
-
-        if (! $alreadyDraft) {
-            $previousStatus = $question->status;
-
-            $question->update([
-                'status' => self::STATUS_DRAFT,
-            ]);
-
-            Log::warning(
-                'Pregunta devuelta a borrador por fallo de IA.',
-                [
-                    'question_id' => $question->id,
-                    'previous_status' => $previousStatus,
-                    'engine' => $engineName,
-                ]
-            );
+        $comparison = $engineName === 'ChatGPT + Gemini';
+        $expected = $comparison ? 'en_validacion_comparativa' : 'en_validacion_ai';
+        $target = $comparison ? 'fallo_comparativo' : self::STATUS_DRAFT;
+        $changes = ['status' => $target];
+        if ($comparison) {
+            $changes['revision_feedback'] = self::comparisonReason($exception);
         }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Evitar notificación duplicada
-        |--------------------------------------------------------------------------
-        |
-        | Si ya estaba en borrador probablemente estamos ante
-        | un reintento del Job finalizador.
-        */
-
-        if ($alreadyDraft) {
+        if (!Question::whereKey($question->id)->where('status', $expected)->update($changes)) {
             return;
+        }
+        $question->refresh();
+        if ($comparison) {
+            $exception = new RuntimeException($changes['revision_feedback']);
         }
 
         /*
@@ -349,9 +326,21 @@ class ValidationProcessorService
     }
 
     /**
-     * Determina el estado final correspondiente al tipo
-     * de procesamiento realizado.
+     * Devuelve un motivo que se puede mostrar al autor.
      */
+    private static function comparisonReason(Throwable $error): string
+    {
+        // No exponer claves, consultas ni respuestas completas de los proveedores.
+        $detail = mb_strtolower($error->getMessage());
+        return match (true) {
+            preg_match('/429|quota|rate limit|resource_exhausted/', $detail) === 1 => 'Se agotó la cuota o el límite de solicitudes.',
+            preg_match('/401|403|unauthorized|api key|invalid project/', $detail) === 1 => 'El proveedor rechazó las credenciales o el proyecto.',
+            preg_match('/timeout|timed out|curl error 28/', $detail) === 1 => 'Se agotó el tiempo de espera de la comparación.',
+            preg_match('/almacenar|json|criterion_id/', $detail) === 1 => 'No se pudo interpretar o guardar la evaluación.',
+            default => 'No se completó la comparación. Consulte el registro técnico del reactivo.',
+        };
+    }
+
     private function resolveSuccessStatus(
         Question $question
     ): string {

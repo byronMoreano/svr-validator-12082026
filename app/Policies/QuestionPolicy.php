@@ -45,6 +45,7 @@ class QuestionPolicy
     private const HUMAN_REVIEW_STATUSES = [
         'revisado_por_ai',
         'revisado_comparativo',
+        'pendiente_de_revision',
         'en_revision_humana',
     ];
 
@@ -57,6 +58,7 @@ class QuestionPolicy
     private const ASSIGNABLE_STATUSES = [
         'revisado_por_ai',
         'revisado_comparativo',
+        'pendiente_de_revision',
         'en_revision_humana',
     ];
 

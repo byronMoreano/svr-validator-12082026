@@ -31,6 +31,12 @@
             </div>
 
             {{-- 2. ESTADO FINALIZADO: Cuando el sondeo detecta que la validación terminó --}}
+        @elseif($question->status === 'fallo_comparativo')
+            <section role="alert" class="rounded-lg bg-white p-6">
+                <h3 class="font-semibold">Falló la validación comparativa</h3>
+                <p>{{ $question->revision_feedback ?: 'No se completó la comparación.' }}</p>
+                <a class="underline" href="{{ route('questions.index', ['filter_status' => 'fallo_comparativo']) }}">Ver preguntas y reintentar</a>
+            </section>
         @elseif($latestValidation)
             <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-xl sm:rounded-lg p-6 md:p-8">
                 <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">¡Validación de IA Completada!
