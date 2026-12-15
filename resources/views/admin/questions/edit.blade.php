@@ -63,6 +63,28 @@
 
                 <div class="space-y-5 p-6">
 
+                    @if($question->status === 'necesita_correccion')
+                        <section aria-labelledby="human-review-title" class="rounded-xl border p-4"
+                                 style="background:#fff9ee;border-color:#dfbf84;color:#563914;">
+                            <h3 id="human-review-title" class="text-base font-bold">Correcciones solicitadas en la validación humana</h3>
+                            <label for="human-feedback" class="mt-3 block text-sm font-semibold">Observaciones del validador</label>
+                            <textarea id="human-feedback" readonly rows="4" class="mt-1 w-full rounded-lg border-gray-300 bg-white text-sm" style="color:#1F4269;">{{ filled($question->revision_feedback) ? $question->revision_feedback : 'No se registraron observaciones para esta revisión.' }}</textarea>
+                            @php
+                                $issues = data_get($question->validation_report, 'human_correction_criteria', []);
+                            @endphp
+                            @if(!empty($issues))
+                                <h4 class="mt-3 text-sm font-semibold">Criterios por corregir</h4>
+                                <ul class="mt-2 space-y-2 text-sm">
+                                    @foreach($issues as $issue)
+                                        <li><strong>{{ $issue['response'] === 'no' ? 'No cumple' : 'Adecuar' }}</strong> · {{ $issue['text'] }}</li>
+                                    @endforeach
+                                </ul>
+                            @else
+                                <p class="mt-2 text-sm">Esta revisión no tiene criterios de corrección registrados.</p>
+                            @endif
+                        </section>
+                    @endif
+
                     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                         <div>
                             <label for="career_id" class="mb-1 block text-sm font-semibold" style="color:#1F4269;">Carrera</label>

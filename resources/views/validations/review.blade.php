@@ -900,6 +900,8 @@
 
                 @csrf
 
+                @include('validations.originality', ['result' => $originality])
+
 
                 {{-- ====================================================
                      2. EVALUACIÓN IA
@@ -1119,7 +1121,7 @@
                                         */
 
                                         $humanValue = old(
-                                            "criteria.{$criterion->id}.response"
+                                            "criteria.{$criterion->id}"
                                         );
 
 
@@ -1275,7 +1277,7 @@
 
                                                         <input
                                                             type="radio"
-                                                            name="criteria[{{ $criterion->id }}][response]"
+                                                            name="criteria[{{ $criterion->id }}]"
                                                             value="si"
                                                             class="validator-radio"
                                                             @checked(
@@ -1302,7 +1304,7 @@
 
                                                         <input
                                                             type="radio"
-                                                            name="criteria[{{ $criterion->id }}][response]"
+                                                            name="criteria[{{ $criterion->id }}]"
                                                             value="no"
                                                             class="validator-radio"
                                                             @checked(
@@ -1329,7 +1331,7 @@
 
                                                         <input
                                                             type="radio"
-                                                            name="criteria[{{ $criterion->id }}][response]"
+                                                            name="criteria[{{ $criterion->id }}]"
                                                             value="adecuar"
                                                             class="validator-radio"
                                                             @checked(
@@ -1593,10 +1595,10 @@
                                         <input
                                             type="radio"
                                             name="decision"
-                                            value="approve"
+                                            value="aprobar"
                                             style="accent-color:#2E7D5A;"
                                             @checked(
-                                                old('decision') === 'approve'
+                                                old('decision') === 'aprobar'
                                             )
                                             required
                                         >
@@ -1649,10 +1651,10 @@
                                         <input
                                             type="radio"
                                             name="decision"
-                                            value="reject"
+                                            value="corregir"
                                             style="accent-color:#D8922E;"
                                             @checked(
-                                                old('decision') === 'reject'
+                                                old('decision') === 'corregir'
                                             )
                                             required
                                         >
@@ -1705,11 +1707,11 @@
                                         <input
                                             type="radio"
                                             name="decision"
-                                            value="reject_permanently"
+                                            value="rechazar"
                                             style="accent-color:#B84236;"
                                             @checked(
                                                 old('decision')
-                                                === 'reject_permanently'
+                                                === 'rechazar'
                                             )
                                             required
                                         >
@@ -1779,7 +1781,7 @@
 
                             <textarea
                                 id="feedback"
-                                name="feedback"
+                                name="revision_feedback"
                                 rows="4"
                                 class="
                                     w-full
@@ -1791,7 +1793,7 @@
                                     shadow-sm
                                 "
                                 placeholder="Escribe tus comentarios o sugerencias..."
-                            >{{ old('feedback') }}</textarea>
+                            >{{ old('revision_feedback') }}</textarea>
 
 
                             <p class="mt-2 text-xs text-gray-400">
@@ -2035,7 +2037,7 @@
         | Solo:
         |
         | $humanValue = old(
-        |     "criteria.{$criterion->id}.response"
+        |     "criteria.{$criterion->id}"
         | );
         |
         */

@@ -148,9 +148,10 @@ class QuestionPolicy
         User $user,
         Question $question
     ): bool {
-        /*
-         * Administrador y validador nunca editan.
-         */
+        if ($user->role === 'administrador') {
+            return $question->status === 'borrador';
+        }
+
         if ($user->role !== 'autor') {
             return false;
         }

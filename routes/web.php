@@ -68,6 +68,12 @@ Route::middleware(['auth:sanctum', 'verified'])
         |--------------------------------------------------------------------------
         */
 
+        foreach (['preguntas' => 'questions', 'prompts' => 'prompts'] as $collection => $name) {
+            Route::get("catalogo/{$collection}/{id?}", [\App\Http\Controllers\CatalogController::class, 'show'])
+                ->whereNumber('id')
+                ->name('catalog.'.$name);
+        }
+
         Route::get(
             '/dashboard',
             DashboardController::class
@@ -345,14 +351,29 @@ Route::middleware(['auth:sanctum', 'verified'])
         Route::middleware(['role:validador'])
             ->group(function () {
 
+                Route::get('dashboard/preguntas/{filter}', [DashboardController::class, 'validatorQuestions'])
+                    ->name('dashboard.validator.questions');
+
+                Route::prefix('prompts/mine')
+                    ->name('prompts.mine.')
+                    ->controller(PromptProposalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/{prompt}', 'show')->name('show');
+                        Route::get('/{prompt}/edit', 'edit')->name('edit');
+                        Route::put('/{prompt}', 'update')->name('update');
+                        Route::post('/{prompt}/retry', 'retry')->name('retry');
+                        Route::post('/{prompt}/preview', 'preview')->name('preview');
+                    });
+
                 Route::get(
                     'validations/{question}',
-                    [ValidationController::class, 'show']
+                    [ValidationController::class, 'review']
                 )->name('validations.show');
 
                 Route::post(
                     'validations/{question}',
-                    [ValidationController::class, 'store']
+                    [ValidationController::class, 'processReview']
                 )->name('validations.store');
             });
 
@@ -388,6 +409,10 @@ Route::middleware(['auth:sanctum', 'verified'])
         | H. TÉCNICO Y ADMINISTRADOR
         |--------------------------------------------------------------------------
         */
+
+        Route::get('/dashboard/tecnico/{filter}', [DashboardController::class, 'technicalRecords'])
+            ->middleware('role:tecnico')
+            ->name('dashboard.technical.records');
 
         Route::middleware(['role:tecnico,administrador'])
             ->prefix('tools')

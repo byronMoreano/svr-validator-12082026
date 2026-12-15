@@ -27,6 +27,11 @@
                                 Validaciones
                             </x-nav-link>
                         @endif
+                        @if(auth()->user()->role === 'validador')
+                            <x-nav-link href="{{ route('prompts.mine.index') }}" :active="request()->routeIs('prompts.mine.*', 'prompts.propose*')">
+                                Gestión de prompts
+                            </x-nav-link>
+                        @endif
                         @if(auth()->user()->role === 'administrador')
                             <div class="hidden sm:flex sm:items-center sm:ms-6">
                                 <x-dropdown align="left" width="48">
@@ -75,13 +80,19 @@
             </div>
 
             <div class="-me-2 flex items-center sm:hidden">
-                <button @click="open = ! open" class="inline-flex items-center justify-center p-2 rounded-md ..."><svg class="h-6 w-6" ...></svg></button>
+                <button type="button" @click="open = ! open" :aria-expanded="open" aria-label="Abrir menú" class="inline-flex items-center justify-center p-2 rounded-md">
+                    <svg class="h-6 w-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+                </button>
             </div>
         </div>
     </div>
 
     <!-- Responsive Navigation Menu -->
     <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
-        {{-- ... (Lógica de roles replicada para el menú móvil) ... --}}
+        @if(auth()->user()?->role === 'validador')
+            <x-responsive-nav-link href="{{ route('prompts.mine.index') }}" :active="request()->routeIs('prompts.mine.*', 'prompts.propose*')">
+                Gestión de prompts
+            </x-responsive-nav-link>
+        @endif
     </div>
 </nav>

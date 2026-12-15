@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            Mis Propuestas de Prompts
+            Mis propuestas de prompts · {{ $filterLabel }}
         </h2>
     </x-slot>
 
@@ -46,11 +46,11 @@
                         <tbody class="bg-white divide-y divide-gray-200">
                             @forelse ($prompts as $prompt)
                                 @php
-                                    $state = match ($prompt->review_outcome) {
-                                        \App\Models\Prompt::OUTCOME_APPROVED => ['Aprobado', 'bg-green-100 text-green-800'],
-                                        \App\Models\Prompt::OUTCOME_NEEDS_IMPROVEMENT => ['A mejorar', 'bg-yellow-100 text-yellow-800'],
-                                        \App\Models\Prompt::OUTCOME_REJECTED => ['Rechazado', 'bg-red-100 text-red-800'],
-                                        \App\Models\Prompt::OUTCOME_VALIDATION_FAILED => ['Fallo técnico', 'bg-gray-200 text-gray-800'],
+                                    $state = match (true) {
+                                        $prompt->status === \App\Models\Prompt::STATUS_ACTIVE => ['Aprobado', 'bg-green-100 text-green-800'],
+                                        $prompt->review_outcome === \App\Models\Prompt::OUTCOME_NEEDS_IMPROVEMENT => ['A mejorar', 'bg-yellow-100 text-yellow-800'],
+                                        $prompt->review_outcome === \App\Models\Prompt::OUTCOME_REJECTED || ($prompt->review_outcome === null && $prompt->status === \App\Models\Prompt::STATUS_REJECTED) => ['Rechazado', 'bg-red-100 text-red-800'],
+                                        $prompt->review_outcome === \App\Models\Prompt::OUTCOME_VALIDATION_FAILED => ['Fallo técnico', 'bg-gray-200 text-gray-800'],
                                         default => ['En revisión', 'bg-blue-100 text-blue-800'],
                                     };
                                 @endphp
@@ -84,7 +84,7 @@
                             @empty
                                 <tr>
                                     <td colspan="5" class="px-6 py-10 text-center text-gray-500">
-                                        Todavía no has propuesto prompts.
+                                        No hay propuestas para este criterio.
                                     </td>
                                 </tr>
                             @endforelse

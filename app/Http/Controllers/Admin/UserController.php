@@ -36,7 +36,7 @@ class UserController  extends Controller
 
         return view('admin.users.index', compact('users'));*/
 
-        $users = User::where('email', '!=', 'ai@svr.com')
+        $users = User::query()
             ->orderBy('name')
             ->paginate(15);
             
@@ -106,7 +106,7 @@ class UserController  extends Controller
      */
     public function edit(User $user)
     {
-        if ($user->role === 'administrador') { abort(403); }
+        abort_if($user->role === 'administrador' || \App\Services\AiProfiles::catalogRole($user->role), 403);
         // Pasamos la lista de carreras a la vista de edición
         $careers = Career::where('is_active', true)->orderBy('name')->get();
         return view('admin.users.edit', compact('user', 'careers'));
@@ -124,7 +124,7 @@ class UserController  extends Controller
      */
     public function update(Request $request, User $user)
     {
-        if ($user->role === 'administrador') { abort(403); }
+        abort_if($user->role === 'administrador' || \App\Services\AiProfiles::catalogRole($user->role), 403);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -161,6 +161,7 @@ class UserController  extends Controller
      */
     public function destroy(User $user)
     {
+        abort_if(\App\Services\AiProfiles::catalogRole($user->role), 403);
         if ($user->role === 'administrador') {
             abort(403, 'No se puede eliminar a un administrador.');
         }

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Gemini;
+use GuzzleHttp\Client as HttpClient;
 use Gemini\Client as GeminiClient;
 use Illuminate\Support\ServiceProvider;
 use OpenAI\Client as OpenAIClient;
@@ -24,7 +25,7 @@ class AppServiceProvider extends ServiceProvider
         | La API Key debe definirse en:
         |
         | .env
-        | OPENAI_API_KEY=sk-proj-...
+        | OPENAI_API_KEY=<clave-del-proyecto>
         |
         | Y ser expuesta mediante:
         |
@@ -80,7 +81,12 @@ class AppServiceProvider extends ServiceProvider
                     );
                 }
 
-                return Gemini::client($apiKey);
+                return Gemini::factory()
+                    ->withApiKey($apiKey)
+                    ->withHttpClient(new HttpClient([
+                        'timeout' => config('gemini.request_timeout', 120),
+                    ]))
+                    ->make();
             }
         );
 

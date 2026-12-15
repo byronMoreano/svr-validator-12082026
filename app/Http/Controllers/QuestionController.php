@@ -1092,6 +1092,10 @@ class QuestionController extends Controller
                 |--------------------------------------------------------------------------
                 */
 
+                $question = Question::query()->lockForUpdate()->findOrFail($question->id);
+                $this->authorize('update', $question);
+                $correctIndex = (int) $validated['correct_option'];
+
                 $newCode =
                     $codeGenerator
                         ->updateTimestamp(
@@ -1166,11 +1170,7 @@ class QuestionController extends Controller
                                 ],
 
                             'is_correct' =>
-                                $index
-                                ===
-                                $validated[
-                                    'correct_option'
-                                ],
+                                (int) $index === $correctIndex,
 
                             'argumentation' =>
                                 $optionData[
@@ -1189,11 +1189,7 @@ class QuestionController extends Controller
                                         ],
 
                                     'is_correct' =>
-                                        $index
-                                        ===
-                                        $validated[
-                                            'correct_option'
-                                        ],
+                                        (int) $index === $correctIndex,
 
                                     'argumentation' =>
                                         $optionData[
@@ -1230,7 +1226,9 @@ class QuestionController extends Controller
                 $versioningService
                     ->createRevision(
                         $question->fresh(),
-                        'Actualización por Autor'
+                        $request->user()->role === 'administrador'
+                            ? 'Actualización por Administrador'
+                            : 'Actualización por Autor'
                     );
 
                 $generalFiles = array_merge(

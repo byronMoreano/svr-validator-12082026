@@ -44,7 +44,7 @@ class QuestionActionController extends Controller
     {
         // La ruta está firmada, pero verificamos el permiso
         $user = Auth::user();
-        if ($user->id !== $question->author_id) {
+        if ($user->role !== 'autor' || $user->id !== $question->author_id) {
             abort(403, 'No eres el autor de esta pregunta.');
         }
 

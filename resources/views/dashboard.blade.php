@@ -196,7 +196,7 @@
                                     <div class="min-w-0">
 
                                         <span
-                                            class="inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
+                                            class="inline-flex rounded-md px-2 py-0.5 text-sm font-bold uppercase"
                                             style="
                                                 background:#EEF8F2;
                                                 color:#2E7D5A;
@@ -205,7 +205,7 @@
                                             {{ $item->category ?? 'Criterio' }}
                                         </span>
 
-                                        <p class="mt-1 text-sm text-gray-700 leading-5">
+                                        <p class="mt-1 text-base text-gray-700 leading-5">
                                             {{ $item->text }}
                                         </p>
 
@@ -213,7 +213,7 @@
 
 
                                     <span
-                                        class="shrink-0 rounded-full px-3 py-1 text-xs font-bold"
+                                        class="shrink-0 rounded-full px-3 py-1 text-sm font-bold"
                                         style="
                                             background:#EEF4FA;
                                             color:#1F4269;
@@ -279,7 +279,7 @@
                                         <p
                                             class="
                                                 font-mono
-                                                text-xs
+                                                text-sm
                                                 font-bold
                                                 whitespace-nowrap
                                             "
@@ -288,7 +288,7 @@
                                             {{ $question->code }}
                                         </p>
 
-                                        <p class="mt-1 text-xs text-gray-500 leading-5">
+                                        <p class="mt-1 text-sm text-gray-500 leading-5">
                                             {{
                                                 $question->revision_feedback
                                                 ?: match($question->status) {
@@ -425,9 +425,7 @@
 
                             <div class="validator-kpi-grid">
 
-                                <a
-                                    href="{{ route('validations.index') }}"
-                                    class="validator-mini-kpi validator-mini-kpi-wide validator-mini-kpi-pending"
+                                <a href="{{ route('dashboard.validator.questions', 'pending_to_validate') }}" class="validator-mini-kpi validator-mini-kpi-wide validator-mini-kpi-pending"
                                     title="Abrir preguntas pendientes de validación"
                                 >
                                     <strong style="color:#D8922E;">
@@ -439,7 +437,7 @@
                                     <span>Preguntas a validar</span>
                                 </a>
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('dashboard.validator.questions', 'total_reviewed') }}" class="validator-mini-kpi">
                                     <strong>
                                         {{
                                             $viewData['validatorQuestionStats']['total_reviewed']
@@ -447,9 +445,9 @@
                                         }}
                                     </strong>
                                     <span>Revisadas</span>
-                                </div>
+                                </a>
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('dashboard.validator.questions', 'approved') }}" class="validator-mini-kpi">
                                     <strong style="color:#2E7D5A;">
                                         {{
                                             $viewData['validatorQuestionStats']['approved']
@@ -457,9 +455,9 @@
                                         }}
                                     </strong>
                                     <span>Aprobadas</span>
-                                </div>
+                                </a>
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('dashboard.validator.questions', 'rejected') }}" class="validator-mini-kpi">
                                     <strong style="color:#B84236;">
                                         {{
                                             $viewData['validatorQuestionStats']['rejected']
@@ -467,9 +465,9 @@
                                         }}
                                     </strong>
                                     <span>Rechazadas</span>
-                                </div>
+                                </a>
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('dashboard.validator.questions', 'to_improve') }}" class="validator-mini-kpi">
                                     <strong style="color:#6F4E37;">
                                         {{
                                             $viewData['validatorQuestionStats']['to_improve']
@@ -477,7 +475,7 @@
                                         }}
                                     </strong>
                                     <span>A mejorar</span>
-                                </div>
+                                </a>
 
                             </div>
 
@@ -510,7 +508,7 @@
 
                                 <div class="validator-chart-legend">
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('dashboard.validator.questions', 'pending_to_validate') }}" class="validator-stat-line">
                                         <span class="legend-dot legend-amber"></span>
                                         <span>Preguntas a validar</span>
                                         <strong>
@@ -519,9 +517,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('dashboard.validator.questions', 'approved') }}" class="validator-stat-line">
                                         <span class="legend-dot legend-green"></span>
                                         <span>Aprobadas</span>
                                         <strong>
@@ -530,9 +528,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('dashboard.validator.questions', 'rejected') }}" class="validator-stat-line">
                                         <span class="legend-dot legend-red"></span>
                                         <span>Rechazadas</span>
                                         <strong>
@@ -541,9 +539,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('dashboard.validator.questions', 'to_improve') }}" class="validator-stat-line">
                                         <span class="legend-dot legend-brown"></span>
                                         <span>A mejorar</span>
                                         <strong>
@@ -552,9 +550,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('dashboard.validator.questions', 'other_reviewed') }}" class="validator-stat-line">
                                         <span class="legend-dot legend-blue"></span>
                                         <span>Otras revisadas</span>
                                         <strong>
@@ -563,7 +561,7 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
                                 </div>
 
@@ -625,7 +623,7 @@
 
                             <div class="validator-kpi-grid">
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('prompts.mine.index', ['filter' => 'total_submitted']) }}" class="validator-mini-kpi">
                                     <strong>
                                         {{
                                             $viewData['validatorPromptStats']['total_submitted']
@@ -633,9 +631,9 @@
                                         }}
                                     </strong>
                                     <span>Entregados</span>
-                                </div>
+                                </a>
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('prompts.mine.index', ['filter' => 'approved']) }}" class="validator-mini-kpi">
                                     <strong style="color:#2E7D5A;">
                                         {{
                                             $viewData['validatorPromptStats']['approved']
@@ -643,9 +641,9 @@
                                         }}
                                     </strong>
                                     <span>Aprobados</span>
-                                </div>
+                                </a>
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('prompts.mine.index', ['filter' => 'rejected']) }}" class="validator-mini-kpi">
                                     <strong style="color:#B84236;">
                                         {{
                                             $viewData['validatorPromptStats']['rejected']
@@ -653,9 +651,9 @@
                                         }}
                                     </strong>
                                     <span>Rechazados</span>
-                                </div>
+                                </a>
 
-                                <div class="validator-mini-kpi">
+                                <a href="{{ route('prompts.mine.index', ['filter' => 'to_improve']) }}" class="validator-mini-kpi">
                                     <strong style="color:#6F4E37;">
                                         {{
                                             $viewData['validatorPromptStats']['to_improve']
@@ -663,7 +661,7 @@
                                         }}
                                     </strong>
                                     <span>A mejorar</span>
-                                </div>
+                                </a>
 
                             </div>
 
@@ -696,7 +694,7 @@
 
                                 <div class="validator-chart-legend">
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('prompts.mine.index', ['filter' => 'approved']) }}" class="validator-stat-line">
                                         <span class="legend-dot legend-green"></span>
                                         <span>Aprobados</span>
                                         <strong>
@@ -705,9 +703,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('prompts.mine.index', ['filter' => 'rejected']) }}" class="validator-stat-line">
                                         <span class="legend-dot legend-red"></span>
                                         <span>Rechazados</span>
                                         <strong>
@@ -716,9 +714,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('prompts.mine.index', ['filter' => 'to_improve']) }}" class="validator-stat-line">
                                         <span class="legend-dot legend-brown"></span>
                                         <span>A mejorar</span>
                                         <strong>
@@ -727,9 +725,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('prompts.mine.index', ['filter' => 'pending']) }}" class="validator-stat-line">
                                         <span class="legend-dot legend-blue"></span>
                                         <span>En revisión</span>
                                         <strong>
@@ -738,9 +736,9 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
-                                    <div class="validator-stat-line">
+                                    <a href="{{ route('prompts.mine.index', ['filter' => 'failed']) }}" class="validator-stat-line">
                                         <span class="legend-dot legend-gray"></span>
                                         <span>Fallo técnico</span>
                                         <strong>
@@ -749,7 +747,7 @@
                                                 ?? 0
                                             }}
                                         </strong>
-                                    </div>
+                                    </a>
 
                                 </div>
 
@@ -784,7 +782,7 @@
                         <!-- SECCIÓN: GESTIÓN DE CONTENIDO -->
                         <section class="bg-blue-50 p-6 rounded-lg shadow-inner">
 
-                            <h2 class="text-xs font-bold uppercase text-blue-500 tracking-wider mb-4">
+                            <h2 class="text-sm font-bold uppercase text-blue-500 tracking-wider mb-4">
                                 Gestión de Contenido
                             </h2>
 
@@ -798,7 +796,7 @@
                                             Gestionar Preguntas
                                         </h3>
 
-                                        <p class="text-sm text-blue-800 mt-1">
+                                        <p class="text-base text-blue-800 mt-1">
                                             Crea, edita y envía tus reactivos a validación.
                                         </p>
 
@@ -806,7 +804,7 @@
 
                                             <a
                                                 href="{{ route('questions.index') }}"
-                                                class="font-semibold text-blue-600 hover:text-blue-800 text-sm"
+                                                class="font-semibold text-blue-600 hover:text-blue-800 text-base"
                                             >
                                                 Ir a Mis Preguntas &rarr;
                                             </a>
@@ -826,7 +824,7 @@
                                             Revisión de Preguntas
                                         </h3>
 
-                                        <p class="text-sm text-blue-800 mt-1">
+                                        <p class="text-base text-blue-800 mt-1">
                                             Accede a la cola de preguntas para la revisión humana final.
                                         </p>
 
@@ -834,7 +832,7 @@
 
                                             <a
                                                 href="{{ route('validations.index') }}"
-                                                class="font-semibold text-blue-600 hover:text-blue-800 text-sm"
+                                                class="font-semibold text-blue-600 hover:text-blue-800 text-base"
                                             >
                                                 Ver Preguntas a Validar &rarr;
                                             </a>
@@ -854,7 +852,7 @@
                                             Carga Masiva de Preguntas
                                         </h3>
 
-                                        <p class="text-sm text-blue-800 mt-1">
+                                        <p class="text-base text-blue-800 mt-1">
                                             Sube un conjunto de reactivos desde un archivo CSV.
                                         </p>
 
@@ -862,7 +860,7 @@
 
                                             <a
                                                 href="{{ route('questions-upload.create') }}"
-                                                class="font-semibold text-blue-600 hover:text-blue-800 text-sm"
+                                                class="font-semibold text-blue-600 hover:text-blue-800 text-base"
                                             >
                                                 Cargar Preguntas &rarr;
                                             </a>
@@ -881,7 +879,7 @@
                         <!-- SECCIÓN: INGENIERÍA DE PROMPTS -->
                         <section class="bg-teal-50 p-6 rounded-lg shadow-inner">
 
-                            <h2 class="text-xs font-bold uppercase text-teal-500 tracking-wider mb-4">
+                            <h2 class="text-sm font-bold uppercase text-teal-500 tracking-wider mb-4">
                                 Ingeniería de Prompts
                             </h2>
 
@@ -893,7 +891,7 @@
                                         Proponer Prompts
                                     </h3>
 
-                                    <p class="text-sm text-teal-800 mt-1">
+                                    <p class="text-base text-teal-800 mt-1">
                                         Crea y solicita la revisión de nuevos prompts para el sistema.
                                     </p>
 
@@ -901,7 +899,7 @@
 
                                         <a
                                             href="{{ route('prompts.propose') }}"
-                                            class="font-semibold text-teal-600 hover:text-teal-800 text-sm"
+                                            class="font-semibold text-teal-600 hover:text-teal-800 text-base"
                                         >
                                             Proponer un Prompt &rarr;
                                         </a>
@@ -919,7 +917,7 @@
                                             Administrar Prompts
                                         </h3>
 
-                                        <p class="text-sm text-teal-800 mt-1">
+                                        <p class="text-base text-teal-800 mt-1">
                                             Revisa, aprueba y gestiona los prompts del sistema.
                                         </p>
 
@@ -927,7 +925,7 @@
 
                                             <a
                                                 href="{{ route('admin.prompts.index') }}"
-                                                class="font-semibold text-teal-600 hover:text-teal-800 text-sm"
+                                                class="font-semibold text-teal-600 hover:text-teal-800 text-base"
                                             >
                                                 Administrar Prompts &rarr;
                                             </a>
@@ -948,7 +946,7 @@
 
                             <section class="bg-gray-100 p-6 rounded-lg shadow-inner">
 
-                                <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider mb-4">
+                                <h2 class="text-sm font-bold uppercase text-gray-500 tracking-wider mb-4">
                                     Administración del Sistema
                                 </h2>
 
@@ -960,7 +958,7 @@
                                             Gestionar Usuarios
                                         </h3>
 
-                                        <p class="text-sm text-gray-700 mt-1">
+                                        <p class="text-base text-gray-700 mt-1">
                                             Gestiona los roles y permisos de las cuentas.
                                         </p>
 
@@ -968,7 +966,7 @@
 
                                             <a
                                                 href="{{ route('admin.users.index') }}"
-                                                class="font-semibold text-gray-600 hover:text-gray-800 text-sm"
+                                                class="font-semibold text-gray-600 hover:text-gray-800 text-base"
                                             >
                                                 Gestionar Usuarios &rarr;
                                             </a>
@@ -984,7 +982,7 @@
                                             Gestionar Carreras
                                         </h3>
 
-                                        <p class="text-sm text-gray-700 mt-1">
+                                        <p class="text-base text-gray-700 mt-1">
                                             Define y administra los programas académicos.
                                         </p>
 
@@ -992,7 +990,7 @@
 
                                             <a
                                                 href="{{ route('admin.careers.index') }}"
-                                                class="font-semibold text-gray-600 hover:text-gray-800 text-sm"
+                                                class="font-semibold text-gray-600 hover:text-gray-800 text-base"
                                             >
                                                 Gestionar Carreras &rarr;
                                             </a>
@@ -1008,7 +1006,7 @@
                                             Cargar Criterios
                                         </h3>
 
-                                        <p class="text-sm text-gray-700 mt-1">
+                                        <p class="text-base text-gray-700 mt-1">
                                             Añade o actualiza en masa los criterios de validación.
                                         </p>
 
@@ -1016,7 +1014,7 @@
 
                                             <a
                                                 href="{{ route('admin.criteria-upload.create') }}"
-                                                class="font-semibold text-gray-600 hover:text-gray-800 text-sm"
+                                                class="font-semibold text-gray-600 hover:text-gray-800 text-base"
                                             >
                                                 Cargar Criterios &rarr;
                                             </a>
@@ -1032,7 +1030,7 @@
                                             Analíticas
                                         </h3>
 
-                                        <p class="text-sm text-gray-700 mt-1">
+                                        <p class="text-base text-gray-700 mt-1">
                                             Visualiza reportes y métricas de rendimiento.
                                         </p>
 
@@ -1040,7 +1038,7 @@
 
                                             <a
                                                 href="{{ route('admin.analytics.index') }}"
-                                                class="font-semibold text-gray-600 hover:text-gray-800 text-sm"
+                                                class="font-semibold text-gray-600 hover:text-gray-800 text-base"
                                             >
                                                 Ver Analíticas &rarr;
                                             </a>
@@ -1109,7 +1107,7 @@
 
         .dashboard-kpi-number {
             color: #1F4269;
-            font-size: 28px;
+            font-size: 2rem;
             font-weight: 700;
             line-height: 1;
         }
@@ -1117,7 +1115,7 @@
         .dashboard-kpi-label {
             margin-top: 9px;
             color: #66717E;
-            font-size: 14px;
+            font-size: 1.0625rem;
             font-weight: 500;
         }
 
@@ -1139,14 +1137,14 @@
 
         .dashboard-panel-title {
             color: #1F4269;
-            font-size: 17px;
+            font-size: 1.25rem;
             font-weight: 700;
         }
 
         .dashboard-panel-subtitle {
             margin-top: 3px;
-            color: #7A8490;
-            font-size: 12px;
+            color: #566470;
+            font-size: 1rem;
         }
 
         .chart-wrapper {
@@ -1161,7 +1159,7 @@
             justify-content: center;
             padding: 6px 12px;
             border-radius: 7px;
-            font-size: 11px;
+            font-size: 1rem;
             font-weight: 700;
         }
 
@@ -1200,7 +1198,7 @@
 
         .validator-section-label {
             margin-bottom: 12px;
-            font-size: 12px;
+            font-size: 1rem;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.055em;
@@ -1221,14 +1219,14 @@
 
         .validator-action-title {
             color: #142B44;
-            font-size: 18px;
+            font-size: 1.375rem;
             font-weight: 700;
         }
 
         .validator-action-description {
             margin-top: 8px;
             color: #4F5D6B;
-            font-size: 14px;
+            font-size: 1.0625rem;
             line-height: 1.5;
         }
 
@@ -1240,7 +1238,7 @@
 
         .validator-action-link {
             color: #1F4269;
-            font-size: 13px;
+            font-size: 1.0625rem;
             font-weight: 700;
         }
 
@@ -1263,14 +1261,14 @@
 
         .validator-chart-title {
             color: #1F4269;
-            font-size: 16px;
+            font-size: 1.25rem;
             font-weight: 700;
         }
 
         .validator-chart-subtitle {
             margin-top: 3px;
-            color: #7A8490;
-            font-size: 11px;
+            color: #566470;
+            font-size: 1rem;
         }
 
         .validator-total-pill {
@@ -1283,7 +1281,7 @@
             border-radius: 999px;
             background: #EEF4FA;
             color: #1F4269;
-            font-size: 10px;
+            font-size: 1rem;
             font-weight: 700;
             white-space: nowrap;
         }
@@ -1312,12 +1310,12 @@
             gap: 8px;
             align-items: center;
             color: #58636F;
-            font-size: 12px;
+            font-size: 1rem;
         }
 
         .validator-stat-line strong {
             color: #1F4269;
-            font-size: 12px;
+            font-size: 1rem;
         }
 
         .legend-dot {
@@ -1441,6 +1439,9 @@
             background: #FFF5E2;
         }
 
+        a.validator-mini-kpi:hover, a.validator-stat-line:hover { text-decoration: underline; }
+        a.validator-mini-kpi:focus-visible, a.validator-stat-line:focus-visible { outline: 2px solid #345570; outline-offset: 2px; }
+
         .validator-mini-kpi {
             display: flex;
             min-height: 74px;
@@ -1455,14 +1456,14 @@
 
         .validator-mini-kpi strong {
             color: #1F4269;
-            font-size: 22px;
+            font-size: 2rem;
             line-height: 1;
         }
 
         .validator-mini-kpi span {
             margin-top: 6px;
             color: #697480;
-            font-size: 11px;
+            font-size: 1rem;
             font-weight: 600;
         }
 
@@ -1608,7 +1609,7 @@
                                                 boxWidth: 8,
                                                 padding: 12,
                                                 font: {
-                                                    size: 10,
+                                                    size: 14,
                                                 },
                                             },
                                         },

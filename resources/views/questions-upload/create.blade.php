@@ -29,7 +29,7 @@
                          :class="isDragging ? 'border-indigo-500 bg-indigo-50' : 'border-gray-300 bg-gray-50 hover:bg-gray-100'">
                         
                         {{-- ÚNICO INPUT DE TIPO FILE (OCULTO) --}}
-                        <input type="file" id="questions_file" name="questions_file" @change="handleFileSelect($event)" accept=".csv,.txt" class="hidden" x-ref="fileInput">
+                        <input type="file" id="questions_file" name="questions_file" @click.stop @change="handleFileSelect($event)" accept=".csv,.txt" class="hidden" x-ref="fileInput">
 
                         <div class="text-center">
                             <svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48" aria-hidden="true">
@@ -163,7 +163,7 @@
                 errors: [],
                 
                 handleFileSelect(event) {
-                    const files = event.target.files || event.dataTransfer.files;
+                    const files = event.dataTransfer?.files ?? event.target.files;
                     this.file = files.length ? files[0] : null;
 
                     // FIX para adjuntar el archivo al input oculto antes del envío del formulario
@@ -206,7 +206,8 @@
                     this.progressHtml += '<p class="text-blue-700">archivo con datos ...</p>';
                         const header = lines[0] ? lines[0].trim() : '';
                         const expectedHeader = "stem;bibliography;grado_dificultad;poder_discriminacion;opcion_1;argumentacion_1;opcion_2;argumentacion_2;opcion_3;argumentacion_3;opcion_4;argumentacion_4;respuesta_correcta;career_id";
-                        if (header !== expectedHeader) {
+                        const normalizedHeader = this.parseCsvLine(header).join(';');
+                        if (normalizedHeader !== expectedHeader) {
                             this.progressHtml += `<p class="text-red-600 font-bold">Error: La cabecera del archivo es incorrecta.</p>`;
                             this.errors.push(['Línea 1', 'Cabecera Inválida', `Esperada: "${expectedHeader}" / Encontrada: "${header}"`]);
                         } else {
@@ -220,7 +221,7 @@
                                 
                                 if (fields.length !== 14) {
                                     const truncatedLine = line.length > 100 ? line.substring(0, 100) + '...' : line;
-                                    this.errors.push([`Línea ${i + 1}`, `Número de campos incorrecto (esperaba 13, encontró ${fields.length})`, truncatedLine]);
+                                    this.errors.push([`Línea ${i + 1}`, `Número de campos incorrecto (esperaba 14, encontró ${fields.length})`, truncatedLine]);
                                     continue; 
                                 }
                                 

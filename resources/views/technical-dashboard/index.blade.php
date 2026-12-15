@@ -62,7 +62,7 @@
                         Panel Técnico
                     </h2>
 
-                    <p class="mt-1 text-sm text-gray-500">
+                    <p class="mt-1 text-base text-gray-500">
                         Diagnóstico, procesamiento y soporte operativo
                         de la plataforma.
                     </p>
@@ -157,7 +157,7 @@
 
                     <div class="technical-kpi-grid">
 
-                        <article class="technical-kpi technical-kpi-wide">
+                        <a class="technical-kpi technical-kpi-wide" href="{{ route('dashboard.technical.records', ['filter' => 'technical_incidents']) }}">
 
                             <strong style="color:#B84236;">
                                 {{ $kpis['technical_incidents'] }}
@@ -167,10 +167,10 @@
                                 Incidencias técnicas
                             </span>
 
-                        </article>
+                        </a>
 
 
-                        <article class="technical-kpi">
+                        <a class="technical-kpi" href="{{ route('dashboard.technical.records', ['filter' => 'questions_with_errors']) }}">
 
                             <strong style="color:#B84236;">
                                 {{ $kpis['questions_with_errors'] }}
@@ -180,10 +180,10 @@
                                 Preguntas con error IA
                             </span>
 
-                        </article>
+                        </a>
 
 
-                        <article class="technical-kpi">
+                        <a class="technical-kpi" href="{{ route('dashboard.technical.records', ['filter' => 'questions_processing_ai']) }}">
 
                             <strong style="color:#D8922E;">
                                 {{ $kpis['questions_processing_ai'] }}
@@ -193,10 +193,10 @@
                                 Procesando IA
                             </span>
 
-                        </article>
+                        </a>
 
 
-                        <article class="technical-kpi">
+                        <a class="technical-kpi" href="{{ route('dashboard.technical.records', ['filter' => 'queued_jobs']) }}">
 
                             <strong style="color:#1F4269;">
                                 {{ $kpis['queued_jobs'] }}
@@ -206,10 +206,10 @@
                                 Jobs pendientes
                             </span>
 
-                        </article>
+                        </a>
 
 
-                        <article class="technical-kpi">
+                        <a class="technical-kpi" href="{{ route('dashboard.technical.records', ['filter' => 'running_jobs']) }}">
 
                             <strong style="color:#2E7D5A;">
                                 {{ $kpis['running_jobs'] }}
@@ -219,10 +219,10 @@
                                 Jobs en ejecución
                             </span>
 
-                        </article>
+                        </a>
 
 
-                        <article class="technical-kpi">
+                        <a class="technical-kpi" href="{{ route('dashboard.technical.records', ['filter' => 'failed_jobs']) }}">
 
                             <strong style="color:#B84236;">
                                 {{ $kpis['failed_jobs'] }}
@@ -232,10 +232,10 @@
                                 Jobs fallidos
                             </span>
 
-                        </article>
+                        </a>
 
 
-                        <article class="technical-kpi">
+                        <a class="technical-kpi" href="{{ route('dashboard.technical.records', ['filter' => 'validation_failures']) }}">
 
                             <strong style="color:#6F4E37;">
                                 {{ $kpis['validation_failures'] }}
@@ -245,7 +245,7 @@
                                 Fallos registrados
                             </span>
 
-                        </article>
+                        </a>
 
                     </div>
 
@@ -824,14 +824,14 @@
 
         .technical-welcome h1 {
             color: #1F4269;
-            font-size: 20px;
+            font-size: 1.5rem;
             font-weight: 700;
         }
 
         .technical-welcome p {
             margin-top: 4px;
             color: #66717E;
-            font-size: 12px;
+            font-size: 1rem;
         }
 
         .technical-scope-pill {
@@ -841,7 +841,7 @@
             border-radius: 999px;
             background: #EEF4FA;
             color: #1F4269;
-            font-size: 10px;
+            font-size: 1rem;
             font-weight: 700;
         }
 
@@ -854,13 +854,13 @@
 
         .technical-boundary strong {
             color: #6F4E37;
-            font-size: 10px;
+            font-size: 1rem;
         }
 
         .technical-boundary span {
             margin-top: 2px;
-            color: #8B949D;
-            font-size: 9px;
+            color: #566470;
+            font-size: 0.875rem;
         }
 
 
@@ -871,6 +871,7 @@
         */
 
         .technical-panel {
+            min-width: 0;
             padding: 18px;
             border: 1px solid #D8E0E8;
             border-radius: 12px;
@@ -884,14 +885,14 @@
 
         .technical-panel-heading h2 {
             color: #1F4269;
-            font-size: 15px;
+            font-size: 1.25rem;
             font-weight: 700;
         }
 
         .technical-panel-heading p {
             margin-top: 3px;
-            color: #7A8490;
-            font-size: 10.5px;
+            color: #566470;
+            font-size: 1rem;
             line-height: 1.4;
         }
 
@@ -946,6 +947,8 @@
             background: #FAFBFC;
         }
 
+        .technical-kpi:hover, .technical-kpi:focus-visible { outline: 2px solid #1F4269; outline-offset: 1px; }
+
         .technical-kpi-wide {
             grid-column: 1 / -1;
             background: #FFF7F6;
@@ -954,14 +957,14 @@
 
         .technical-kpi strong {
             color: #1F4269;
-            font-size: 22px;
+            font-size: 2rem;
             line-height: 1;
         }
 
         .technical-kpi span {
             margin-top: 6px;
             color: #68737F;
-            font-size: 10px;
+            font-size: 1rem;
             font-weight: 600;
             text-align: center;
         }
@@ -1020,14 +1023,14 @@
 
         .tool-content h3 {
             color: #1F4269;
-            font-size: 13px;
+            font-size: 1.0625rem;
             font-weight: 700;
         }
 
         .tool-content p {
             margin-top: 4px;
             color: #66717E;
-            font-size: 10px;
+            font-size: 1rem;
             line-height: 1.5;
         }
 
@@ -1039,7 +1042,7 @@
             justify-content: center;
             padding: 5px 11px;
             border-radius: 7px;
-            font-size: 10px;
+            font-size: 1rem;
             font-weight: 700;
         }
 
@@ -1057,13 +1060,13 @@
 
         .technical-rule-box strong {
             color: #6F4E37;
-            font-size: 10px;
+            font-size: 1rem;
         }
 
         .technical-rule-box p {
             margin-top: 3px;
             color: #6E7781;
-            font-size: 9px;
+            font-size: 0.875rem;
             line-height: 1.45;
         }
 
@@ -1095,14 +1098,14 @@
         .ai-activity-row strong {
             display: block;
             color: #1F4269;
-            font-size: 11px;
+            font-size: 1rem;
         }
 
         .ai-activity-row span:not(.ai-count-pill) {
             display: block;
             margin-top: 3px;
-            color: #8A929B;
-            font-size: 8.5px;
+            color: #566470;
+            font-size: 0.875rem;
         }
 
         .ai-count-pill {
@@ -1113,7 +1116,7 @@
             border-radius: 999px;
             background: #EEF8F2;
             color: #2E7D5A;
-            font-size: 8.5px;
+            font-size: 0.875rem;
             font-weight: 700;
         }
 
@@ -1144,7 +1147,7 @@
             border-right: 1px solid rgba(31, 66, 105, .06);
             background: #F4F7FA;
             color: #1F4269;
-            font-size: 8.5px;
+            font-size: 0.875rem;
             font-weight: 800;
             text-align: center;
             text-transform: uppercase;
@@ -1157,7 +1160,7 @@
             border-top: 1px solid #EDF1F4;
             border-right: 1px solid rgba(31, 66, 105, .05);
             color: #5B6672;
-            font-size: 9.5px;
+            font-size: 1rem;
             vertical-align: middle;
             text-align: center;
         }
@@ -1176,7 +1179,7 @@
                 Monaco,
                 Consolas,
                 monospace;
-            font-size: 9px;
+            font-size: 0.875rem;
             font-weight: 700;
             white-space: nowrap;
         }
@@ -1188,18 +1191,19 @@
             border-radius: 999px;
             background: #FFF0EF;
             color: #B84236;
-            font-size: 8.5px;
+            font-size: 0.875rem;
             font-weight: 700;
             white-space: nowrap;
         }
 
         .technical-date {
-            font-size: 8.5px !important;
+            font-size: 0.875rem !important;
             white-space: nowrap;
         }
 
         .job-error-cell {
             max-width: 470px;
+            overflow-wrap: anywhere;
             color: #7A4D49 !important;
             font-family:
                 ui-monospace,
@@ -1208,7 +1212,7 @@
                 Monaco,
                 Consolas,
                 monospace;
-            font-size: 8px !important;
+            font-size: 0.875rem !important;
             line-height: 1.35;
             text-align: left !important;
         }
@@ -1255,21 +1259,21 @@
             border-radius: 5px;
             background: #E6EEF6;
             color: #1F4269;
-            font-size: 8px;
+            font-size: 0.875rem;
             font-weight: 800;
         }
 
         .failure-main p {
             margin-top: 5px;
             color: #6C5A58;
-            font-size: 9px;
+            font-size: 0.875rem;
             line-height: 1.4;
         }
 
         .failure-row time {
             flex: 0 0 auto;
-            color: #949CA4;
-            font-size: 8px;
+            color: #566470;
+            font-size: 0.875rem;
             white-space: nowrap;
         }
 
@@ -1282,15 +1286,15 @@
 
         .empty-state {
             padding: 21px 10px;
-            color: #949CA4;
-            font-size: 10px;
+            color: #566470;
+            font-size: 1rem;
             font-style: italic;
             text-align: center;
         }
 
         .empty-table-cell {
             padding: 24px !important;
-            color: #949CA4 !important;
+            color: #566470 !important;
             font-style: italic;
         }
 
@@ -1407,7 +1411,7 @@
 
                                 plugins: {
                                     legend: {
-                                        position: 'right',
+                                        position: 'bottom',
 
                                         labels: {
                                             usePointStyle: true,
@@ -1417,7 +1421,7 @@
                                             padding: 12,
 
                                             font: {
-                                                size: 9,
+                                                size: 14,
                                             },
                                         },
                                     },

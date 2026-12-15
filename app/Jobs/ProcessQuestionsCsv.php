@@ -10,11 +10,11 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Crypt; 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;          
 use App\Models\Question;             
-use App\Models\Option;               
-use App\Models\Career;               
+use App\Models\Option;
+
 
 class ProcessQuestionsCsv implements ShouldQueue
 {
@@ -42,8 +42,14 @@ class ProcessQuestionsCsv implements ShouldQueue
             }
 
             $content = Storage::get($this->filePath);
-            //$lines_old = array_map('str_getcsv', explode(PHP_EOL, $content));
-            $lines = array_map(function($line) {return str_getcsv($line, ';'); }, explode(PHP_EOL, $content));
+            // Excel añade la firma UTF-8 antes de la primera columna.
+            if (str_starts_with($content, "\xEF\xBB\xBF")) {
+                $content = substr($content, 3);
+            }
+            $lines = array_map(
+                fn (string $line) => str_getcsv($line, ';', '"', ''),
+                preg_split('/\r\n|\n|\r/', $content)
+            );
             $lines = array_filter($lines, function($line) {
                 return is_array($line) && !empty(array_filter($line, fn($field) => $field !== null && $field !== ''));
             });
@@ -89,31 +95,6 @@ class ProcessQuestionsCsv implements ShouldQueue
             $processedCount = 0;
             $skippedCount = 0;
 
-            $defaultCareerId = null;
-            $defaultCareer = Career::first(); 
-            if ($defaultCareer) {
-                $defaultCareerId = $defaultCareer->id;
-            } else {
-                Log::error("No se encontró ninguna carrera por defecto para asignar a las preguntas. La inserción fallará sin un career_id válido.", ['user_id' => $this->userId]);
-                Storage::delete($this->filePath);
-                return; 
-            }
-
-            // Antes del foreach
-            Log::info("Iniciando procesamiento de archivo CSV '{$this->filePath}' para el usuario ID: {$this->userId}. Total de líneas de datos a procesar: " . count($lines));
-            $processedCount = 0;
-            $skippedCount = 0;
-
-            $defaultCareerId = null;
-            $defaultCareer = Career::first(); 
-            if ($defaultCareer) {
-                $defaultCareerId = $defaultCareer->id;
-            } else {
-                Log::error("No se encontró ninguna carrera por defecto para asignar a las preguntas. La inserción fallará sin un career_id válido.", ['user_id' => $this->userId]);
-                Storage::delete($this->filePath);
-                return; 
-            }
-            
             foreach ($lines as $lineNumber => $rowData) {
                 $actualLineNumber = $lineNumber + 2; 
                 
@@ -132,7 +113,7 @@ class ProcessQuestionsCsv implements ShouldQueue
                 $validator = Validator::make($dataToValidate, [
                     'stem' => 'required|string',
                     'bibliography' => 'required|string',
-                    'grado_dificultad' => 'required|in:muy_facil,facil,mediana,difícil,muy_dificil',
+                    'grado_dificultad' => 'required|in:muy_facil,facil,mediana,dificil,muy_dificil',
                     'poder_discriminacion' => 'required|in:muy_alto,alto,moderado,bajo,muy_bajo',
                     'opcion_1' => 'required|string',
                     'argumentacion_1' => 'required|string',
@@ -143,7 +124,7 @@ class ProcessQuestionsCsv implements ShouldQueue
                     'opcion_4' => 'required|string',
                     'argumentacion_4' => 'required|string',
                     'respuesta_correcta' => 'required|integer|min:1|max:4',
-                    'career_id' => 'required|integer|min:1',
+                    'career_id' => 'required|integer|min:1|exists:careers,id',
                 ]);
 
                 if ($validator->fails()) {
@@ -203,34 +184,33 @@ class ProcessQuestionsCsv implements ShouldQueue
 
                     // Si no es un duplicado, proceder con la inserción.
                     $questionCode = 'QST-' . Str::uuid(); 
-                    $encryptedStem = Crypt::encryptString($dataToValidate['stem']);
-                    $encryptedBibliography = Crypt::encryptString($dataToValidate['bibliography']);
-                    Log::info("Guardando content_hash '{$contentHash}' de la pregunta '{$questionCode}' para el usuario ID: {$this->userId}. Total de líneas de datos a procesar: " . count($lines));
-                    $question = Question::create([
-                        'code' => $questionCode,
-                        'author_id' => $this->userId,
-                        'career_id' => $defaultCareerId, 
-                        'assigned_validator_id' => null, 
-                        'tema' => null, 
-                        'stem' => $encryptedStem,
-                        'bibliography' => $encryptedBibliography,
-                        'grado_dificultad' => $dataToValidate['grado_dificultad'],
-                        'poder_discriminacion' => $dataToValidate['poder_discriminacion'],
-                        'status' => 'borrador', 
-                        'revision_feedback' => null,
-                        'content_hash' => $contentHash, // COMENTARIO: Guardar el hash del contenido
-                    ]);
-
-                    for ($i = 1; $i <= 4; $i++) {
-                        Option::create([
-                            'question_id' => $question->id,
-                            'option_text' => Crypt::encryptString($dataToValidate["opcion_{$i}"]),
-                            'is_correct' => ($dataToValidate['respuesta_correcta'] == $i),
-                            'argumentation' => Crypt::encryptString($dataToValidate["argumentacion_{$i}"]),
+                    $questionId = DB::transaction(function () use ($questionCode, $contentHash, $dataToValidate) {
+                        $question = Question::create([
+                            'code' => $questionCode,
+                            'author_id' => $this->userId,
+                            'career_id' => (int) $dataToValidate['career_id'],
+                            'assigned_validator_id' => null,
+                            'tema' => null,
+                            'stem' => $dataToValidate['stem'],
+                            'bibliography' => $dataToValidate['bibliography'],
+                            'grado_dificultad' => $dataToValidate['grado_dificultad'],
+                            'poder_discriminacion' => $dataToValidate['poder_discriminacion'],
+                            'status' => 'borrador',
+                            'revision_feedback' => null,
+                            'content_hash' => $contentHash, // COMENTARIO: Guardar el hash del contenido
                         ]);
-                    }
-                    
-                    Log::info("Fila #{$actualLineNumber} (Pregunta ID: {$question->id}) procesada con éxito.", ['user_id' => $this->userId]);
+
+                        for ($i = 1; $i <= 4; $i++) {
+                            Option::create([
+                                'question_id' => $question->id,
+                                'option_text' => $dataToValidate["opcion_{$i}"],
+                                'is_correct' => ($dataToValidate['respuesta_correcta'] == $i),
+                                'argumentation' => $dataToValidate["argumentacion_{$i}"],
+                            ]);
+                        }
+                        return $question->getKey();
+                    });
+                    Log::info("Fila #{$actualLineNumber} (Pregunta ID: {$questionId}) procesada con éxito.", ['user_id' => $this->userId]);
                     $processedCount++;
 
                 } catch (\Exception $e) {

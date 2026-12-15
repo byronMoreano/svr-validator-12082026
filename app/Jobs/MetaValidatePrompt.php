@@ -366,7 +366,7 @@ class MetaValidatePrompt implements ShouldQueue
 
         PromptAudit::query()->create([
             'prompt_id' => $this->prompt->id,
-            'actor_id' => null,
+            'actor_id' => app(\App\Services\AiProfiles::class)->account($this->prompt->ai_engine)->id,
             'action' => $action,
             'from_status' => $before['status'] ?? null,
             'to_status' => $this->prompt->status,
