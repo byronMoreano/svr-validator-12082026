@@ -368,12 +368,12 @@ Route::middleware(['auth:sanctum', 'verified'])
 
                 Route::get(
                     'validations/{question}',
-                    [ValidationController::class, 'show']
+                    [ValidationController::class, 'review']
                 )->name('validations.show');
 
                 Route::post(
                     'validations/{question}',
-                    [ValidationController::class, 'store']
+                    [ValidationController::class, 'processReview']
                 )->name('validations.store');
             });
 

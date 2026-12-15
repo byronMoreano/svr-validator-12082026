@@ -78,6 +78,33 @@
             "
         >
 
+            @if(auth()->user()->role === 'autor' && (int) $question->author_id === (int) auth()->id()
+                && in_array($question->status, ['rechazado', 'rechazado_permanentemente', 'necesita_correccion'], true))
+                @php
+                    $rejected = $question->status !== 'necesita_correccion';
+                    $issues = data_get($question->validation_report, 'human_correction_criteria', []);
+                @endphp
+                <section id="dictamen-humano" aria-labelledby="dictamen-titulo" tabindex="-1"
+                         class="mb-5 rounded-xl border bg-white px-6 py-4"
+                         style="scroll-margin-top:90px;border-color:#D8E0E8;border-left:5px solid {{ $rejected ? '#B84236' : '#A7650C' }};">
+                    <h3 id="dictamen-titulo" class="text-lg font-bold" style="color:#1F4269;">
+                        {{ $rejected ? 'Motivo del rechazo' : 'Correcciones solicitadas' }}
+                    </h3>
+                    <label for="observaciones-validador" class="mt-3 block text-sm font-semibold">Observaciones del validador</label>
+                    <textarea id="observaciones-validador" readonly rows="5" class="mt-1 w-full rounded-lg border-gray-300 text-sm" style="color:#17344D;background:#F7F9FB;">{{ filled($question->revision_feedback) ? $question->revision_feedback : 'No hay observaciones registradas para este dictamen.' }}</textarea>
+                    @if(!empty($issues))
+                        <h4 class="mt-3 text-sm font-semibold">Criterios observados</h4>
+                        <ul class="mt-2 space-y-2 text-sm">
+                            @foreach($issues as $issue)
+                                <li><strong>{{ $issue['response'] === 'no' ? 'No cumple' : 'Adecuar' }}</strong> · {{ $issue['text'] }}</li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="mt-2 text-sm">No se registró el detalle por criterio.</p>
+                    @endif
+                </section>
+            @endif
+
             <section
                 class="
                     overflow-hidden

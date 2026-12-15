@@ -256,9 +256,8 @@ class ValidationController extends Controller
 
         $aiValidation = $question
             ->validations()
-            ->whereNotNull(
-                'ai_engine'
-            )
+            ->whereNotNull('ai_engine')
+            ->where('status', 'completado')
             ->with(
                 'responses'
             )
@@ -509,6 +508,24 @@ class ValidationController extends Controller
                      * el contenido de la pregunta.
                      */
                     $report = $lockedQuestion->validation_report ?? [];
+                    // Conservar el texto evaluado incluso si cambia el catálogo de criterios.
+                    $issues = [];
+                    if (in_array($validated['decision'], ['corregir', 'rechazar'], true)) {
+                        $answers = array_intersect($validated['criteria'] ?? [], ['no', 'adecuar']);
+                        $ids = array_filter(array_keys($answers), fn ($id) => is_int($id) && $id > 0);
+                        if ($ids) {
+                            $criteria = Criterion::query()->whereKey($ids)
+                                ->orderBy('category')->orderBy('sort_order')->orderBy('id')->get();
+                            foreach ($criteria as $criterion) {
+                                $issues[] = [
+                                    'id' => $criterion->id,
+                                    'text' => $criterion->text,
+                                    'response' => $answers[$criterion->id],
+                                ];
+                            }
+                        }
+                    }
+                    $report['human_correction_criteria'] = $issues;
                     $report['originality_review'] = $assessment + [
                         'reviewer_id' => $user->id,
                         'decision' => $validated['decision'],
@@ -574,8 +591,9 @@ class ValidationController extends Controller
                 ->withInput()
                 ->with(
                     'error',
-                    'No fue posible registrar la revisión: '
-                    . $e->getMessage()
+                    $e instanceof \Illuminate\Database\QueryException
+                        ? 'No fue posible guardar la revisión. Consulte con soporte antes de reintentar.'
+                        : 'No fue posible registrar la revisión: ' . $e->getMessage()
                 );
         }
     }
@@ -594,9 +612,8 @@ class ValidationController extends Controller
 
         $aiValidation = $question
             ->validations()
-            ->whereNotNull(
-                'ai_engine'
-            )
+            ->whereNotNull('ai_engine')
+            ->where('status', 'completado')
             ->with(
                 'responses'
             )
@@ -612,6 +629,10 @@ class ValidationController extends Controller
             as $criterionId =>
                 $humanResponse
         ) {
+            if ($humanResponse === null || trim((string) $humanResponse) === '') {
+                continue;
+            }
+
             $aiResponse =
                 $aiValidation
                     ->responses
@@ -657,8 +678,8 @@ class ValidationController extends Controller
                             (int)
                             $criterionId,
 
-                        'validator_id' =>
-                            Auth::id(),
+                        'human_validator_id' => Auth::id(),
+                        'ai_engine' => $aiValidation->ai_engine,
                     ],
                     [
                         'ai_response' =>

@@ -878,6 +878,7 @@
                                                                 ],
 
                                                             'fallo_comparativo',
+                                                            'rechazado',
                                                             'rechazado_permanentemente',
                                                             'error_validacion_ai'
                                                                 => [
@@ -944,6 +945,13 @@
                                                         )
                                                     }}
                                                 </span>
+                                                @if(auth()->user()->role === 'autor' && (int) $question->author_id === (int) auth()->id()
+                                                    && in_array($question->status, ['rechazado', 'rechazado_permanentemente', 'necesita_correccion'], true))
+                                                    <a href="{{ route('questions.show', $question) }}#dictamen-humano"
+                                                       style="display:block;margin-top:6px;font-size:13px;font-weight:600;color:#1F4269;text-decoration:underline;">
+                                                        {{ $question->status === 'necesita_correccion' ? 'Ver correcciones' : 'Ver motivo del rechazo' }}
+                                                    </a>
+                                                @endif
 
                                             </div>
 
