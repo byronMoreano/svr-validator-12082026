@@ -40,13 +40,13 @@ Jaccard funciona desde la instalación. Para la similitud semántica registra lo
 Para plagio registra el porcentaje de un informe que ya hayas verificado y una referencia rastreable. El comando se ejecuta con acceso administrativo a la consola del proyecto. El operador responde por la procedencia del archivo. Los resultados aleatorios de los simuladores del proyecto se ignoran.
 
 1. Identifica el ID del reactivo. Para obtener la huella del enunciado actual en CMD (ejemplo con el ID 123):
-   
+
    ~~~bat
    php artisan tinker --execute="dump(hash('sha256', App\Models\Question::findOrFail(123)->stem));"
    ~~~
 2. Comprueba que el informe se elaboró sobre ese mismo enunciado. Copia el ejemplo JSON del anexo, sustituye la huella y los datos de ejemplo por los reales y guárdalo en tu equipo. Puedes incluir únicamente plagiarism, únicamente embedding o ambos.
 3. Ejecuta:
-   
+
    ~~~bat
    php artisan originalidad:evidencia 123 "C:\ruta\informe-real.json"
    ~~~

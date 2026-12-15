@@ -59,6 +59,14 @@
 
                 <div class="border-b px-6 py-4" style="border-color:#D6E0EA;background:#F5F8FB;">
                     <h3 class="text-lg font-bold" style="color:#1F4269;">Datos del reactivo</h3>
+                    @if(isset($aiFailureReason))
+                        <div role="status" class="mt-3 rounded-lg border p-4 text-sm" style="background:#fff8e8;border-color:#e8ca86;color:#684207;">
+                            <strong>Falló la validación IA · Reactivo #{{ $question->id }}</strong>
+                            <p class="mt-1">{{ $aiFailureReason }}</p>
+                            <p class="mt-1">Puede editar y guardar como borrador. El envío a IA es un paso separado.</p>
+                        </div>
+                        <input type="hidden" name="save_failed_as_draft" value="1">
+                    @endif
                 </div>
 
                 <div class="space-y-5 p-6">
@@ -106,7 +114,7 @@
 
                     <div>
                         <label for="stem" class="mb-1 block text-sm font-semibold" style="color:#1F4269;">Enunciado</label>
-                        <textarea id="stem" name="stem" rows="5" required class="w-full rounded-xl border-gray-300 text-sm shadow-sm" placeholder="Escribe el caso clínico, problema o pregunta...">{{ old('stem', $question->stem) }}</textarea>
+                        <textarea id="stem" minlength="20" name="stem" rows="5" required class="w-full rounded-xl border-gray-300 text-sm shadow-sm" placeholder="Escribe el caso clínico, problema o pregunta...">{{ old('stem', $question->stem) }}</textarea>
                     </div>
 
                     {{-- ========================================================
@@ -166,7 +174,7 @@
 
                     <div>
                         <label for="bibliography" class="mb-1 block text-sm font-semibold" style="color:#6F4E37;">Bibliografía</label>
-                        <textarea id="bibliography" name="bibliography" rows="3" required class="w-full rounded-xl border-gray-300 text-sm shadow-sm">{{ old('bibliography', $question->bibliography) }}</textarea>
+                        <textarea id="bibliography" minlength="10" name="bibliography" rows="3" required class="w-full rounded-xl border-gray-300 text-sm shadow-sm">{{ old('bibliography', $question->bibliography) }}</textarea>
                     </div>
 
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -229,7 +237,7 @@
 
                 <div class="flex flex-col gap-3 border-t px-6 py-4 sm:flex-row sm:justify-between" style="border-color:#E5EAF0;background:#FAFBFC;">
                     <a href="{{ route('questions.show', $question) }}" class="inline-flex items-center justify-center rounded-lg border bg-white px-5 py-2.5 text-sm font-semibold" style="border-color:#CBD7E4;color:#1F4269;">Cancelar</a>
-                    <button type="submit" class="inline-flex items-center justify-center rounded-lg px-6 py-2.5 text-sm font-semibold text-white" style="background:#1F4269;">Guardar cambios</button>
+                    <button type="submit" class="inline-flex items-center justify-center rounded-lg px-6 py-2.5 text-sm font-semibold text-white" style="background:#1F4269;">{{ isset($aiFailureReason) ? 'Guardar como borrador' : 'Guardar cambios' }}</button>
                 </div>
             </form>
         </main>

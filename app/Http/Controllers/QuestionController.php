@@ -901,11 +901,29 @@ class QuestionController extends Controller
             )
             ->get();
 
+        $aiFailureReason = null;
+        if ($question->status === 'error_validacion_ai') {
+            // El mensaje del proveedor puede incluir credenciales o datos del reactivo.
+            $detail = mb_strtolower((string) $question->revision_feedback);
+            $aiFailureReason = match (true) {
+                str_contains($detail, 'no existen criterios activos') => 'Faltan criterios activos para evaluar el reactivo.',
+                str_contains($detail, 'invalid project') => 'El proveedor rechazó el proyecto configurado.',
+                preg_match('/\b(401|403)\b|invalid api key|api key not valid|unauthorized/', $detail) === 1 => 'El proveedor rechazó el acceso. Solicite a soporte que revise los permisos.',
+                preg_match('/\b429\b|rate limit|quota|resource_exhausted/', $detail) === 1 => 'Se alcanzó un límite de solicitudes o de cuota del proveedor.',
+                preg_match('/timed? out|timeout|curl error 28/', $detail) === 1 => 'Se agotó el tiempo de espera de la validación.',
+                preg_match('/\b(502|503|504)\b|service unavailable/', $detail) === 1 => 'El servicio de IA no estaba disponible.',
+                str_contains($detail, 'respuesta vacía') => 'El motor de IA devolvió una respuesta vacía.',
+                str_contains($detail, 'no contiene evaluaciones') => 'La respuesta de IA no contenía evaluaciones.',
+                default => 'No se pudo identificar la causa. Soporte puede revisar el registro del proceso con el número del reactivo.',
+            };
+        }
+
         return view(
             'admin.questions.edit',
             compact(
                 'question',
-                'careers'
+                'careers',
+                'aiFailureReason'
             )
         );
     }
@@ -931,6 +949,7 @@ class QuestionController extends Controller
 
         $validated =
             $request->validate([
+                'save_failed_as_draft' => ['sometimes', 'accepted'],
                 'stem' => [
                     'required',
                     'string',
@@ -1094,6 +1113,15 @@ class QuestionController extends Controller
 
                 $question = Question::query()->lockForUpdate()->findOrFail($question->id);
                 $this->authorize('update', $question);
+                if (isset($validated['save_failed_as_draft'])) {
+                    if ($question->status !== 'error_validacion_ai') {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'stem' => 'El estado cambió. Vuelva a abrir la pregunta antes de guardarla.',
+                        ]);
+                    }
+                    // Eloquent guarda el estado y el contenido en la misma transacción.
+                    $question->status = 'borrador';
+                }
                 $correctIndex = (int) $validated['correct_option'];
 
                 $newCode =
@@ -1281,7 +1309,9 @@ class QuestionController extends Controller
             )
             ->with(
                 'status',
-                'Pregunta actualizada exitosamente. Los nuevos medios adjuntos fueron sanitizados automáticamente.'
+                isset($validated['save_failed_as_draft'])
+                    ? 'Pregunta guardada como borrador. Puede enviarla de nuevo a validación IA.'
+                    : 'Pregunta actualizada exitosamente. Los nuevos medios adjuntos fueron sanitizados automáticamente.'
             );
     }
 
