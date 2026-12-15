@@ -35,13 +35,18 @@ class QuestionCodeGeneratorService
             $sequence = max($sequence, $total);
         }
 
-        $timestamp = now()->format('dmY_H_i_s');
+        $createdAt = now();
         do {
             ++$sequence;
-            $code = "{$initials}-{$sequence}-{$careerId}.{$timestamp}";
+            $code = $this->formatCode($initials, $sequence, $careerId, $createdAt);
         } while (Question::where('code', $code)->exists());
 
         return $code;
+    }
+
+    public function formatCode(string $initials, int $sequence, int $careerId, \DateTimeInterface $createdAt): string
+    {
+        return "{$initials}-{$sequence}-{$careerId}.".$createdAt->format('dmY_H_i_s');
     }
 
     public function updateTimestamp(string $existingCode): string
@@ -59,7 +64,7 @@ class QuestionCodeGeneratorService
         return $candidate;
     }
 
-    private function generateInitials(string $name): string
+    public function generateInitials(string $name): string
     {
         $initials = '';
         foreach (preg_split('/\\s+/u', trim($name), -1, PREG_SPLIT_NO_EMPTY) as $word) {
