@@ -208,7 +208,7 @@ Route::middleware(['auth:sanctum', 'verified'])
 
                 Route::post(
                     '/questions/{question}/submit-for-ai-validation',
-                    [QuestionController::class, 'submitForAIVAlidation']
+                    QuestionSubmissionController::class
                 )->name('questions.submit-for-ai');
 
 

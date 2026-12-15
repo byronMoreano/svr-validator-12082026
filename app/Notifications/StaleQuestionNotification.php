@@ -7,7 +7,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
-use Illuminate\Support\Facades\URL; // <-- Importante
+use Illuminate\Support\Facades\URL;
 
 class StaleQuestionNotification extends Notification implements ShouldQueue
 {
@@ -38,30 +38,13 @@ class StaleQuestionNotification extends Notification implements ShouldQueue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        // --- INICIO DE LA SOLUCIÓN ---
-        // Generamos las URLs firmadas para las acciones
-        
-        // 1. URL para "Sí, deseo retirarme"
-        $withdrawUrl = URL::signedRoute(
-            'questions.action.withdraw', 
-            ['user' => $notifiable->id]
-        );
-
-        // 2. URL para "No, continuaré trabajando"
-        $resumeUrl = URL::signedRoute(
-            'questions.action.resume', 
-            ['question' => $this->question->id]
-        );
+        $url = URL::signedRoute('questions.action.resume', ['question' => $this->question->id]);
 
         return (new MailMessage)
-                    ->subject('Actividad Requerida en Reactivo Pendiente')
-                    ->line("Hemos notado que el reactivo '{$this->question->code}' (ID: {$this->question->id}) ha estado en estado 'borrador' por más de 72 horas.")
-                    ->line('Su estado ha sido cambiado a "En Espera" y ya no es editable.')
-                    ->line('¿Deseas retirarte de la generación de preguntas? Tu cuenta será desactivada y tus preguntas serán reasignadas.')
-                    ->action('Sí, deseo retirarme', $withdrawUrl) // Botón de "SÍ"
-                    ->line('Si deseas continuar trabajando en esta pregunta, por favor haz clic en el siguiente enlace:')
-                    ->action('No, continuaré trabajando', $resumeUrl); // Botón de "NO"
-        // --- FIN DE LA SOLUCIÓN ---
+            ->subject('Tienes un borrador pendiente')
+            ->line("El reactivo {$this->question->code} lleva al menos 72 horas sin cambios.")
+            ->line('Sigue disponible para editarlo y enviarlo a validación.')
+            ->action('Continuar editando', $url);
     }
 
     /**
@@ -73,9 +56,9 @@ class StaleQuestionNotification extends Notification implements ShouldQueue
     {
         return [
             'icon' => 'warning',
-            'title' => 'Reactivo Estancado',
-            'body' => "Acción requerida para el reactivo #{$this->question->id}. ¿Deseas retirarte?",
-            'url' => route('questions.show', $this->question->id), // Link para ver (no editar)
+            'title' => 'Borrador pendiente',
+            'body' => "El reactivo {$this->question->code} lleva al menos 72 horas sin cambios.",
+            'url' => URL::signedRoute('questions.action.resume', ['question' => $this->question->id]),
         ];
     }
 }

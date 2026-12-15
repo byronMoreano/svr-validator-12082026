@@ -48,13 +48,10 @@ class QuestionActionController extends Controller
             abort(403, 'No eres el autor de esta pregunta.');
         }
 
-        // Un enlace antiguo no puede reabrir una decisión definitiva.
-        $changed = Question::whereKey($question->id)->whereIn('status', ['borrador', 'en_espera'])
-            ->update(['status' => 'borrador', 'created_at' => now()]);
-        abort_unless($changed, 409, 'El reactivo ya no está en espera.');
+        // Un enlace antiguo nunca debe reabrir un dictamen ni cambiar la fecha de creación.
+        abort_unless($question->status === 'borrador', 409, 'El reactivo ya no es un borrador.');
 
-        // 3. Redirigir a la página de edición
         return redirect()->route('questions.edit', $question)
-            ->with('status', '¡Gracias! El reactivo ha sido desbloqueado y puedes continuar editándolo.');
+            ->with('status', 'Puedes continuar editando el borrador.');
     }
 }

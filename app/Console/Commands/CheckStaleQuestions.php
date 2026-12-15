@@ -5,56 +5,41 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use App\Models\Question;
 use App\Notifications\StaleQuestionNotification;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 class CheckStaleQuestions extends Command
 {
-    /**
-     * El nombre y la firma del comando de consola.
-     *
-     * @var string
-     */
     protected $signature = 'app:check-stale-questions';
+    protected $description = 'Recuerda al autor sus borradores sin actividad durante 72 horas.';
 
-    /**
-     * La descripción del comando de consola.
-     *
-     * @var string
-     */
-    protected $description = 'Busca preguntas en borrador por más de 72h, las marca como "en_espera" y notifica al autor.';
-
-    /**
-     * Ejecuta el comando de consola.
-     */
-    public function handle()
+    public function handle(): int
     {
-        $this->info('Buscando preguntas estancadas...');
+        $cutoff = now()->subHours(72);
+        $count = 0;
+        $drafts = Question::where('status', 'borrador')
+            ->whereRaw('COALESCE(updated_at, created_at) <= ?', [$cutoff])
+            ->with('author')->lazyById();
 
-        $staleQuestions = Question::where('status', 'borrador')
-            ->where('created_at', '<=', Carbon::now()->subHours(72))
-            ->with('author') // Cargar al autor
-            ->get();
+        foreach ($drafts as $question) {
+            if (!$question->author?->activo) {
+                continue;
+            }
 
-        if ($staleQuestions->isEmpty()) {
-            $this->info('No se encontraron preguntas estancadas.');
-            return 0;
-        }
-
-        $this->info("Se encontraron {$staleQuestions->count()} preguntas estancadas. Procesando...");
-
-        foreach ($staleQuestions as $question) {
-            // 1. Cambiar el estado de la pregunta
-            $question->status = 'en_espera';
-            $question->save();
-
-            // 2. Notificar al autor (si el autor existe y está activo)
-            if ($question->author && $question->author->activo) {
+            // Evitar avisos repetidos incluso si se solapan dos ejecuciones.
+            $key = 'svr:stale:'.$question->id.':'.($question->updated_at ?? $question->created_at)->timestamp;
+            if (!Cache::add($key, true, now()->addHours(72))) {
+                continue;
+            }
+            try {
                 $question->author->notify(new StaleQuestionNotification($question));
-                $this->line("Notificado autor: {$question->author->email} por pregunta #{$question->id}");
+                ++$count;
+            } catch (\Throwable $e) {
+                Cache::forget($key);
+                throw $e;
             }
         }
 
-        $this->info('Proceso completado.');
-        return 0;
+        $this->info("Recordatorios enviados: $count");
+        return self::SUCCESS;
     }
 }

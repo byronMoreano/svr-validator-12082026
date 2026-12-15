@@ -1113,7 +1113,9 @@ class QuestionController extends Controller
                             'stem' => 'El estado cambió. Vuelva a abrir la pregunta antes de guardarla.',
                         ]);
                     }
-                    // Eloquent guarda el estado y el contenido en la misma transacción.
+                }
+                // Conservar las observaciones junto con la versión corregida.
+                if (isset($validated['save_failed_as_draft']) || $question->status === 'necesita_correccion') {
                     $question->status = 'borrador';
                 }
                 $correctIndex = (int) $validated['correct_option'];
@@ -1303,7 +1305,7 @@ class QuestionController extends Controller
             )
             ->with(
                 'status',
-                isset($validated['save_failed_as_draft'])
+                (isset($validated['save_failed_as_draft']) || $question->status === 'necesita_correccion')
                     ? 'Pregunta guardada como borrador. Puede enviarla de nuevo a validación IA.'
                     : 'Pregunta actualizada exitosamente. Los nuevos medios adjuntos fueron sanitizados automáticamente.'
             );

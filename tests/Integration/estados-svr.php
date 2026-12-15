@@ -43,9 +43,16 @@ DB::statement('CREATE TABLE users(id integer primary key, name text, role text, 
 DB::statement("INSERT INTO users VALUES (1,'Admin','administrador',1,true),(2,'Autor','autor',1,true),(3,'Revisor','validador',1,true),(4,'Otro','validador',2,true)");
 DB::statement('CREATE TABLE careers(id integer primary key, name text, is_active boolean)');
 DB::statement("INSERT INTO careers VALUES (1,'Medicina',true)");
-DB::statement('CREATE TABLE questions(id integer primary key, author_id integer, code text, career_id integer, assigned_validator_id integer, status text, revision_feedback text, validation_report json, stem text, embedding_vector text, created_at timestamp, updated_at timestamp)');
+DB::statement('CREATE TABLE questions(id integer primary key, author_id integer, code text, career_id integer, assigned_validator_id integer, status text, revision_feedback text, validation_report json, stem text, bibliography text, tema text, grado_dificultad text, poder_discriminacion text, embedding_vector text, created_at timestamp, updated_at timestamp)');
 DB::statement('CREATE TABLE criteria(id integer primary key, is_active boolean, category text, sort_order integer)');
-DB::statement('CREATE TABLE options(id integer primary key, question_id integer)');
+Illuminate\Support\Facades\Schema::create('options', function ($table) {
+    $table->id();
+    $table->integer('question_id');
+    $table->text('option_text');
+    $table->text('argumentation')->nullable();
+    $table->boolean('is_correct');
+});
+(require glob(database_path('migrations/*_create_question_revisions_table.php'))[0])->up();
 DB::statement('CREATE TABLE validations(id integer primary key, question_id integer, ai_engine text, status text)');
 DB::statement('CREATE TABLE parametrizations(id integer primary key, key text, value text, is_active boolean)');
 cache()->forever('parametrization.validation.notifications.enabled',false);
@@ -109,3 +116,46 @@ foreach (['admin/questions/index','questions/show','livewire/validation-progress
     token_get_all($compiled,TOKEN_PARSE);
     checkSvr(true,"Sintaxis de $view");
 }
+
+// Los enlaces de recordatorio no deben modificar la fecha ni reabrir decisiones.
+$alias = app('router')->getRoutes()->getByName('questions.submit-for-ai');
+checkSvr($alias->getControllerClass() === App\Http\Controllers\QuestionSubmissionController::class, 'Envío alternativo usa el controlador de envío');
+$actions = app(App\Http\Controllers\QuestionActionController::class);
+deniedSvr(fn() => $actions->resume(reqSvr(2), $q(3)), 409);
+$old = now()->subDays(5)->startOfSecond();
+foreach ([6 => $old, 7 => now()] as $id => $edited) {
+    DB::table('questions')->insert([
+        'id' => $id, 'code' => "T-$id", 'career_id' => 1, 'author_id' => 2,
+        'status' => 'borrador', 'created_at' => $old, 'updated_at' => $edited,
+    ]);
+}
+$notice = App\Notifications\StaleQuestionNotification::class;
+foreach ([1, 2] as $run) {
+    checkSvr(Illuminate\Support\Facades\Artisan::call('app:check-stale-questions') === 0, "Recordatorios ejecución $run");
+}
+$messages = Notification::sent(User::findOrFail(2), $notice);
+checkSvr($messages->count() === 1 && str_contains($messages->first()->toArray(User::find(2))['url'], '/resume/6?'), 'Un único aviso para el borrador inactivo');
+deniedSvr(fn() => $actions->resume(reqSvr(3), $q(6)), 403);
+$actions->resume(reqSvr(2), $q(6));
+checkSvr($q(6)->status === 'borrador' && $q(6)->created_at->eq($old) && $q(6)->updated_at->eq($old), 'Retomar conserva estado y fechas');
+
+$events = collect(app(Illuminate\Console\Scheduling\Schedule::class)->events())
+    ->filter(fn($event) => str_contains((string) $event->command, 'app:check-stale-questions'));
+checkSvr($events->count() === 1 && $events->first()->expression === '0 8 * * *', 'Un recordatorio diario programado a las 08:00');
+
+DB::table('questions')->where('id', 6)->update([
+    'status' => 'necesita_correccion', 'revision_feedback' => 'Precisar el enunciado',
+]);
+$edit = reqSvr(2, [
+    'career_id' => 1, 'stem' => 'Enunciado corregido para la prueba de revisión.',
+    'bibliography' => 'Referencia de prueba', 'grado_dificultad' => 'facil',
+    'poder_discriminacion' => 'alto', 'correct_option' => 0,
+    'options' => array_map(fn($text) => ['text' => $text], ['A','B','C','D']),
+]);
+app()->call([app(App\Http\Controllers\QuestionController::class), 'update'], [
+    'request' => $edit, 'question' => $q(6),
+]);
+$edited = $q(6);
+checkSvr($edited->status === 'borrador' && $edited->stem === $edit->input('stem')
+    && $edited->revision_feedback === 'Precisar el enunciado'
+    && $edited->revisions()->count() === 1, 'Corrección guardada como borrador con observaciones e historial');
