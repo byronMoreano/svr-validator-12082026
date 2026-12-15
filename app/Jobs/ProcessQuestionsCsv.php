@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;          
 use App\Models\Question;             
 use App\Models\Option;
 
@@ -183,10 +182,8 @@ class ProcessQuestionsCsv implements ShouldQueue
                     }
 
                     // Si no es un duplicado, proceder con la inserción.
-                    $questionCode = 'QST-' . Str::uuid(); 
-                    $questionId = DB::transaction(function () use ($questionCode, $contentHash, $dataToValidate) {
+                    $questionId = DB::transaction(function () use ($contentHash, $dataToValidate) {
                         $question = Question::create([
-                            'code' => $questionCode,
                             'author_id' => $this->userId,
                             'career_id' => (int) $dataToValidate['career_id'],
                             'assigned_validator_id' => null,

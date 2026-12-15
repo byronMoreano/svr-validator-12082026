@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\QuestionCodeGeneratorService;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -37,6 +38,19 @@ class Question extends Model
         'validation_report' => 'array',
         'corregido_administrador' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Question $question): void {
+            if ($question->author_id === null) {
+                return;
+            }
+            $author = User::query()->lockForUpdate()->findOrFail($question->author_id);
+            $question->career_id ??= $author->career_id;
+            $question->code = app(QuestionCodeGeneratorService::class)
+                ->generateForNewQuestion($author, $question->career_id);
+        });
+    }
 
     public function options(): HasMany
     {

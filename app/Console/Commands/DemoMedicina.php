@@ -44,7 +44,9 @@ class DemoMedicina extends Command
         $this->line("Autor: {$author->email} · Validador: {$validator->email} · Carrera: {$author->career_id}");
         DB::transaction(function () use ($rows, $validator, $author, $criteria) {
             DB::select('select pg_advisory_xact_lock(481101215)');
-            $existing = Question::whereIn('code', array_column($rows, 'code'))->count();
+            $ids = array_column($rows, 'code');
+            $existing = Question::whereIn('code', $ids)
+                ->orWhereIn('validation_report->source_code', $ids)->count();
             if ($existing) {
                 $this->warn("Ya existen {$existing} códigos de este lote. Se conserva el contenido actual.");
                 return;
@@ -83,15 +85,15 @@ class DemoMedicina extends Command
             foreach ($rows as $row) {
                 $reviewed = in_array($row['status'], ['aprobado','necesita_correccion','rechazado_permanentemente'], true);
                 $question = Question::create([
-                    'code' => $row['code'], 'stem' => $row['stem'], 'tema' => $row['exam'].' · '.$row['topic'],
+                    'stem' => $row['stem'], 'tema' => $row['exam'].' · '.$row['topic'],
                     'bibliography' => $row['bibliography'],
                     'author_id' => $author->id, 'career_id' => $author->career_id, 'status' => $row['status'],
                     'assigned_validator_id' => ($reviewed || $row['status'] === 'en_revision_humana') ? $validator->id : null,
                     'grado_dificultad' => 'mediana', 'poder_discriminacion' => 'moderado',
                     // Vectores sintéticos identificados como tales, exclusivos del ensayo.
                     'embedding_vector' => in_array($row['code'], ['MED-QA-08','MED-QA-16'], true) ? [1, 0] : null,
-                    'validation_report' => in_array($row['code'], ['MED-QA-08','MED-QA-16'], true)
-                        ? ['originality_evidence' => ['embedding' => ['sha256' => hash('sha256', $row['stem']), 'model' => 'demo-qa-sintetico']]] : null,
+                    'validation_report' => ['source_code' => $row['code']] + (in_array($row['code'], ['MED-QA-08','MED-QA-16'], true)
+                        ? ['originality_evidence' => ['embedding' => ['sha256' => hash('sha256', $row['stem']), 'model' => 'demo-qa-sintetico']]] : []),
                     'revision_feedback' => $reviewed ? 'Decisión simulada para probar la interfaz.' : null,
                 ]);
                 foreach ($row['options'] as $opt) {

@@ -430,7 +430,6 @@ class QuestionController extends Controller
     public function store(
         Request $request,
         QuestionVersioningService $versioningService,
-        QuestionCodeGeneratorService $codeGenerator,
         QuestionImageService $questionImageService
     ): RedirectResponse {
         $this->authorize(
@@ -573,26 +572,16 @@ class QuestionController extends Controller
                 function () use (
                     $validated,
                     $versioningService,
-                    $codeGenerator,
                     $request,
                     $questionImageService,
                     &$storedMedia
                 ): void {
                 $author = Auth::user();
 
-                $newCode =
-                    $codeGenerator
-                        ->generateForNewQuestion(
-                            $author
-                        );
-
                 $question =
                     $author
                         ->questions()
                         ->create([
-                            'code' =>
-                                $newCode,
-
                             'stem' =>
                                 $validated[
                                     'stem'

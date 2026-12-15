@@ -22,7 +22,7 @@ class ImportEhepQuestions extends Command
                             {--career_id= : ID de la carrera}
                             {--status=borrador : Estado inicial}
                             {--images-dir= : Carpeta base de medios referidos en el CSV}
-                            {--replace : Reemplaza una pregunta existente con el mismo code}
+                            {--replace : Reemplaza una pregunta existente con el mismo ID de origen}
                             {--dry-run : Valida sin guardar datos}';
 
     protected $description =
@@ -107,8 +107,13 @@ class ImportEhepQuestions extends Command
                             $mediaService,
                             &$storedPhysical
                         ): array {
+                            if (DB::getDriverName() === 'pgsql') {
+                                DB::select('select pg_advisory_xact_lock(481101217, hashtext(?))', [$normalized['code']]);
+                            }
                             $existing = Question::query()
-                                ->where('code', $normalized['code'])
+                                ->where('validation_report->source_code', $normalized['code'])
+                                ->orWhere('code', $normalized['code'])
+                                ->lockForUpdate()
                                 ->first();
 
                             if ($existing && !$replace) {
@@ -125,7 +130,6 @@ class ImportEhepQuestions extends Command
                             }
 
                             $question->fill([
-                                'code' => $normalized['code'],
                                 'author_id' => $authorId,
                                 'career_id' => $careerId,
                                 'assigned_validator_id' => null,
@@ -133,13 +137,13 @@ class ImportEhepQuestions extends Command
                                 'stem' => $normalized['stem'],
                                 'bibliography' => $normalized['bibliography'],
                                 'grado_dificultad' => $normalized['difficulty'],
-                                'poder_discriminacion' => null,
                                 'status' => $status,
                                 'revision_feedback' => null,
                                 'content_hash' => $normalized['content_hash'],
                                 'embedding_vector' => null,
                                 'validation_report' => [
                                     'import_source' => 'csv',
+                                    'source_code' => $normalized['code'],
                                     'component' => $normalized['component'],
                                     'subcomponent' => $normalized['subcomponent'],
                                     'cognitive_level' => $normalized['cognitive_level'],

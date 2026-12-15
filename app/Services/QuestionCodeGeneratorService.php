@@ -8,65 +8,65 @@ use Illuminate\Support\Facades\DB;
 
 class QuestionCodeGeneratorService
 {
-    /**
-     * Genera un nuevo código único para una pregunta que está a punto de ser creada.
-     * El código usará el ID de la carrera del autor.
-     *
-     * @param User $author
-     * @return string
-     */
-    public function generateForNewQuestion(User $author): string
+    /** El bloqueo debe durar hasta insertar el reactivo, dentro de la misma transacción. */
+    public function generateForNewQuestion(User $author, ?int $careerId = null): string
     {
-        $sequential = 0;
-        DB::transaction(function () use ($author, &$sequential) {
-            $count = Question::where('author_id', $author->id)->count();
-            $sequential = $count + 1;
-        });
-        /*if($author->role === "validador"){
-            $question = Question::all()->count();
-            $sequential = $count + 1;
-        }*/
-
         $initials = $this->generateInitials($author->name);
-        
-        // Obtenemos el ID de la carrera del perfil del autor.
-        // Si no tiene una carrera asignada, usamos '0' como un ID por defecto.
-        $careerId = $author->career_id ?? 0;
+        $careerId ??= $author->career_id ?? 0;
+        $questions = Question::where('author_id', $author->getKey());
+
+        if (DB::getDriverName() === 'pgsql') {
+            // Serializar autores con las mismas iniciales y carrera, incluso si son personas distintas.
+            DB::select('select pg_advisory_xact_lock(481101216, hashtext(?))', ["$initials-$careerId"]);
+            $stats = $questions->selectRaw(
+                "count(*) as total, max(substring(code from ?)::bigint) as highest",
+                ['^[^-]+-([0-9]{1,18})-[0-9]+[.][0-9]{8}_[0-9]{2}_[0-9]{2}_[0-9]{2}$']
+            )->first();
+            $sequence = max((int) $stats->total, (int) $stats->highest);
+        } else {
+            $sequence = 0;
+            $total = 0;
+            foreach ($questions->select('code')->cursor() as $previous) {
+                ++$total;
+                if (preg_match('/^[^-]+-([0-9]{1,18})-[0-9]+[.][0-9]{8}_[0-9]{2}_[0-9]{2}_[0-9]{2}$/', (string) $previous->code, $m)) {
+                    $sequence = max($sequence, (int) $m[1]);
+                }
+            }
+            $sequence = max($sequence, $total);
+        }
 
         $timestamp = now()->format('dmY_H_i_s');
+        do {
+            ++$sequence;
+            $code = "{$initials}-{$sequence}-{$careerId}.{$timestamp}";
+        } while (Question::where('code', $code)->exists());
 
-        // Ensamblamos el nuevo formato de código.
-        // Ejemplo: BAMZ-5-1.05082025_12_38_26 (donde 1 es el ID de la carrera 'Medicina')
-        return "{$initials}-{$sequential}-{$careerId}.{$timestamp}";
+        return $code;
     }
 
-    /**
-     * Actualiza el timestamp de un código existente, preservando el resto de la información.
-     */
     public function updateTimestamp(string $existingCode): string
     {
         if (!str_contains($existingCode, '.')) {
-            return $existingCode; 
+            return $existingCode;
         }
-        
-        $parts = explode('.', $existingCode);
-        $mainPart = $parts[0];
-        $newTimestamp = now()->format('dmY_H_i_s');
-        return "{$mainPart}.{$newTimestamp}";
+
+        $mainPart = explode('.', $existingCode, 2)[0];
+        $candidate = $mainPart.'.'.now()->format('dmY_H_i_s');
+        if ($candidate !== $existingCode && Question::where('code', $candidate)->exists()) {
+            return $existingCode;
+        }
+
+        return $candidate;
     }
-    
-    /**
-     * Genera las iniciales a partir de un nombre completo.
-     */
+
     private function generateInitials(string $name): string
     {
-        $words = explode(' ', trim($name));
         $initials = '';
-        foreach ($words as $word) {
-            if (!empty($word)) {
-                $initials .= strtoupper($word[0]);
+        foreach (preg_split('/\\s+/u', trim($name), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            if (preg_match('/[\\p{L}\\p{N}]/u', $word, $match)) {
+                $initials .= mb_strtoupper($match[0], 'UTF-8');
             }
         }
-        return $initials;
+        return $initials !== '' ? $initials : 'AUT';
     }
 }
