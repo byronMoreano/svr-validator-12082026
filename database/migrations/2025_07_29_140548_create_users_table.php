@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -29,7 +30,8 @@ return new class extends Migration
                 'autor',
                 'validador',
                 'administrador',
-                'tester'
+                'tester',
+                ...(DB::getDriverName() === 'sqlite' ? ['tecnico', 'jefe_carrera', 'operador_gemini', 'operador_chatgpt', 'lector_global'] : []),
             ])->default('autor');
             
             $table->timestamps();

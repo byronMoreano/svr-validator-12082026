@@ -384,6 +384,7 @@ TEXT;
         if ($promptId !== null) {
             $prompt = Prompt::query()
                 ->whereKey($promptId)
+                ->where('status', Prompt::STATUS_ACTIVE)
                 ->where('is_active', true)
                 ->first();
 

@@ -100,6 +100,15 @@ class Question extends Model
         return $this->hasMany(Validation::class);
     }
 
+    public function editVersion(): string
+    {
+        // El ID de revisión distingue incluso guardados en el mismo segundo.
+        return hash('sha256', implode('|', [
+            $this->getKey(), $this->status, $this->code, $this->getRawOriginal('stem'),
+            $this->revisions()->reorder()->max('id') ?? 0,
+        ]));
+    }
+
     public function revisions(): HasMany
     {
         return $this->hasMany(QuestionRevision::class)->latest();

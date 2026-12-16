@@ -55,6 +55,12 @@
                 style="border-color:#D8E0E8;"
             >
                 @csrf
+                <input type="hidden" name="edit_version" value="{{ old('edit_version', $question->editVersion()) }}">
+                @error('edit_version')
+                    <p role="alert" class="p-4 text-red-700">{{ $message }}
+                        <a class="underline" href="{{ route('questions.edit', $question) }}" target="_blank" rel="noopener">Abrir versión actual</a>
+                    </p>
+                @enderror
                 @method('PUT')
 
                 <div class="border-b px-6 py-4" style="border-color:#D6E0EA;background:#F5F8FB;">

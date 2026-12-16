@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -22,7 +23,9 @@ return new class extends Migration
 
             // COMENTARIO: Asegurarse de que el campo 'status' tenga la longitud suficiente para los nuevos estados.
             // Si 'en_validacion_ai', 'revisado_por_ai', 'necesita_correccion', 'error_validacion_ai' son estados.
-            $table->string('status', 50)->change(); 
+            if (DB::getDriverName() !== 'sqlite') {
+                $table->string('status', 50)->change();
+            }
         });
     }
 
@@ -35,7 +38,9 @@ return new class extends Migration
             $table->dropColumn('embedding_vector');
             $table->dropColumn('validation_report');
             // COMENTARIO: Revertir el cambio de longitud del campo status si se hizo.
-            $table->string('status', 20)->change(); 
+            if (DB::getDriverName() !== 'sqlite') {
+                $table->string('status', 20)->change();
+            }
         });
     }
 };

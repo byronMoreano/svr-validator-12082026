@@ -9,15 +9,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // PostgreSQL executes this migration in a transaction.
-        DB::statement('LOCK TABLE users IN ACCESS EXCLUSIVE MODE');
-        $existing = DB::selectOne("SELECT pg_get_expr(conbin, conrelid) AS predicate
-            FROM pg_constraint WHERE conrelid = 'users'::regclass
-            AND conname = 'users_role_check' AND contype = 'c'");
-        if ($existing) {
-            DB::statement("ALTER TABLE users DROP CONSTRAINT users_role_check,
-                ADD CONSTRAINT users_role_check CHECK (({$existing->predicate})
-                OR role IN ('operador_gemini', 'operador_chatgpt', 'lector_global'))");
+        if (DB::getDriverName() === 'pgsql') {
+            // PostgreSQL executes this migration in a transaction.
+            DB::statement('LOCK TABLE users IN ACCESS EXCLUSIVE MODE');
+            $existing = DB::selectOne("SELECT pg_get_expr(conbin, conrelid) AS predicate
+                FROM pg_constraint WHERE conrelid = 'users'::regclass
+                AND conname = 'users_role_check' AND contype = 'c'");
+            if ($existing) {
+                DB::statement("ALTER TABLE users DROP CONSTRAINT users_role_check,
+                    ADD CONSTRAINT users_role_check CHECK (({$existing->predicate})
+                    OR role IN ('operador_gemini', 'operador_chatgpt', 'lector_global'))");
+            }
         }
 
         foreach ([

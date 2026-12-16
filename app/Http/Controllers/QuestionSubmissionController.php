@@ -53,7 +53,7 @@ class QuestionSubmissionController extends Controller
             'prompt_id' => [
                 'nullable',
                 'integer',
-                'exists:prompts,id',
+                Rule::exists('prompts', 'id')->where('status', 'active')->where('is_active', true),
             ],
 
             'ai_engine' => [

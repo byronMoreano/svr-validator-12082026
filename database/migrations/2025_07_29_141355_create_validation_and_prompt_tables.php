@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -30,7 +31,7 @@ return new class extends Migration
             $table->foreignId('question_id')->constrained()->onDelete('cascade');
             $table->foreignId('validator_id')->constrained('users');
             $table->string('ai_engine')->nullable();
-            $table->enum('status', ['pendiente', 'completado'])->default('completado');
+            $table->enum('status', DB::getDriverName() === 'sqlite' ? ['pendiente', 'completado', 'failed'] : ['pendiente', 'completado'])->default('completado');
             $table->timestamps();
         });
 

@@ -41,13 +41,17 @@ return new class extends Migration
         $statusList = "'" . implode("','", $allowedStatuses) . "'";
 
 
-        Schema::create('questions', function (Blueprint $table) use ($statusList) {
+        Schema::create('questions', function (Blueprint $table) use ($allowedStatuses) {
             $table->id();
             $table->foreignId('author_id')->constrained('users')->onDelete('cascade');
             $table->text('stem');
             $table->enum('grado_dificultad',['muy_facil','facil','mediana','dificil','muy_dificil'])->default('mediana'); // valor esperado en el examen
             $table->enum('poder_discriminacion',['muy_alto','alto','moderado','bajo','muy_bajo'])->default('moderado');   // valor esperado en el examen
-            $table->text('status')->default('borrador');
+            if (DB::getDriverName() === 'sqlite') {
+                $table->enum('status', $allowedStatuses)->default('borrador');
+            } else {
+                $table->text('status')->default('borrador');
+            }
             $table->text('bibliography')->nullable();
             $table->text('bibliografia')->nullable();   
             $table->boolean('corregido_administrador')->nullable(); 
@@ -56,7 +60,9 @@ return new class extends Migration
         });
 
         // Restricción CHECK para la columna status en PostgreSQL
-        DB::statement("ALTER TABLE questions ADD CONSTRAINT questions_status_check CHECK (status IN ({$statusList}))");
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("ALTER TABLE questions ADD CONSTRAINT questions_status_check CHECK (status IN ({$statusList}))");
+        }
 
         // --- Tabla de Opciones ---
         Schema::create('options', function (Blueprint $table) {

@@ -943,6 +943,7 @@ class QuestionController extends Controller
 
         $validated =
             $request->validate([
+                'edit_version' => ['required', 'string', 'size:64'],
                 'save_failed_as_draft' => ['sometimes', 'accepted'],
                 'stem' => [
                     'required',
@@ -1107,6 +1108,11 @@ class QuestionController extends Controller
 
                 $question = Question::query()->lockForUpdate()->findOrFail($question->id);
                 $this->authorize('update', $question);
+                if (!hash_equals($question->editVersion(), $validated['edit_version'])) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'edit_version' => 'Otra edición cambió este reactivo. Copia tus cambios y abre la versión actual antes de guardarlos.',
+                    ]);
+                }
                 if (isset($validated['save_failed_as_draft'])) {
                     if ($question->status !== 'error_validacion_ai') {
                         throw \Illuminate\Validation\ValidationException::withMessages([

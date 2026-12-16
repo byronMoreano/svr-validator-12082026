@@ -12,6 +12,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
         // Definimos la lista COMPLETA y FINAL de todos los roles permitidos.
         $allowedRoles = [
             'autor', 
@@ -33,6 +37,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
         // Lógica para revertir, eliminando el nuevo rol.
         $oldRoles = ['autor', 'validador', 'administrador', 'tester', 'tecnico'];
         $roleList = "'" . implode("','", $oldRoles) . "'";

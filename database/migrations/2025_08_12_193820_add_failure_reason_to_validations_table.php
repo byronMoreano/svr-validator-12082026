@@ -23,7 +23,9 @@ return new class extends Migration
         DB::transaction(function () use ($statusList) {
             // Paso 1: Eliminamos la restricción CHECK antigua, si existe.
             // El nombre por defecto de la restricción es <table>_<column>_check.
-            DB::statement('ALTER TABLE validations DROP CONSTRAINT IF EXISTS validations_status_check');
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement('ALTER TABLE validations DROP CONSTRAINT IF EXISTS validations_status_check');
+            }
 
             // Paso 2: Añadimos la nueva columna para el mensaje de error.
             Schema::table('validations', function (Blueprint $table) {
@@ -31,7 +33,9 @@ return new class extends Migration
             });
             
             // Paso 3: Volvemos a crear la restricción CHECK con la lista de valores actualizada.
-            DB::statement("ALTER TABLE validations ADD CONSTRAINT validations_status_check CHECK (status IN ({$statusList}))");
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement("ALTER TABLE validations ADD CONSTRAINT validations_status_check CHECK (status IN ({$statusList}))");
+            }
         });
     }
 
@@ -42,7 +46,9 @@ return new class extends Migration
     {
         // Para revertir, hacemos lo contrario: eliminamos la restricción y la columna.
         DB::transaction(function () {
-             DB::statement('ALTER TABLE validations DROP CONSTRAINT IF EXISTS validations_status_check');
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement('ALTER TABLE validations DROP CONSTRAINT IF EXISTS validations_status_check');
+            }
             Schema::table('validations', function (Blueprint $table) {
                 $table->dropColumn('failure_reason');
             });

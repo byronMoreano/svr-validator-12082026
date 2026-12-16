@@ -147,6 +147,7 @@ DB::table('questions')->where('id', 6)->update([
     'status' => 'necesita_correccion', 'revision_feedback' => 'Precisar el enunciado',
 ]);
 $edit = reqSvr(2, [
+    'edit_version' => $q(6)->editVersion(),
     'career_id' => 1, 'stem' => 'Enunciado corregido para la prueba de revisión.',
     'bibliography' => 'Referencia de prueba', 'grado_dificultad' => 'facil',
     'poder_discriminacion' => 'alto', 'correct_option' => 0,

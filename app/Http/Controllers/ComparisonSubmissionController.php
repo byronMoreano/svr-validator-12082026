@@ -17,16 +17,6 @@ class ComparisonSubmissionController extends Controller
     use AuthorizesRequests;
 
     /**
-     * Estados desde los cuales una pregunta puede iniciar
-     * una nueva validación comparativa.
-     */
-    private const ELIGIBLE_STATUSES = [
-        'borrador',
-        'necesita_correccion',
-        'fallo_comparativo',
-    ];
-
-    /**
      * Estados que indican que la pregunta ya está siendo procesada.
      */
     private const PROCESSING_STATUSES = [
@@ -85,24 +75,8 @@ class ComparisonSubmissionController extends Controller
                         throw new QuestionAlreadyProcessingException();
                     }
 
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Validar estado origen
-                    |--------------------------------------------------------------------------
-                    */
-
-                    if (
-                        ! in_array(
-                            $lockedQuestion->status,
-                            self::ELIGIBLE_STATUSES,
-                            true
-                        )
-                    ) {
-                        throw new \RuntimeException(
-                            'La pregunta no puede iniciar una validación '
-                            . "comparativa desde el estado '{$lockedQuestion->status}'."
-                        );
-                    }
+                    // Aplicar la misma política que el envío individual tras bloquear la fila.
+                    $this->authorize('submit', $lockedQuestion);
 
                     /*
                     |--------------------------------------------------------------------------
