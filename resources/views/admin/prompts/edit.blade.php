@@ -61,11 +61,10 @@
 
                             <!-- Activo/Inactivo -->
                             <div class="mb-4">
-                                <x-label for="is_active" value="¿Está Activo?" />
-                                <label for="is_active" class="flex items-center mt-2">
-                                    <x-checkbox id="is_active" name="is_active" :checked="old('is_active', $prompt->is_active)" />
-                                    <span class="ms-2 text-sm text-gray-600">Visible para los usuarios</span>
-                                </label>
+                                <p class="text-sm text-gray-600">
+                                    Solo los prompts activos son visibles. Si cambia el contenido o el motor,
+                                    el prompt quedará pendiente hasta completar una nueva evaluación.
+                                </p>
                             </div>
                         </div>
 

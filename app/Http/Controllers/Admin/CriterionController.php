@@ -45,11 +45,11 @@ class CriterionController extends Controller
             'text' => 'required|string|max:500|unique:criteria,text',
             'category' => ['required', Rule::in(['formulacion', 'opciones', 'argumentacion', 'bibliografia'])],
             'sort_order' => 'required|integer',
-            'is_active' => 'nullable|boolean', // Se trata como booleano
+            'is_active' => 'sometimes|in:0,1,on,off', // Se trata como booleano
         ]);
 
         // El checkbox no se envía si no está marcado, por lo que se comprueba su presencia.
-        $validated['is_active'] = $request->has('is_active');
+        $validated['is_active'] = $request->boolean('is_active');
 
         Criterion::create($validated);
 
@@ -61,7 +61,7 @@ class CriterionController extends Controller
      */
     public function show(Criterion $criterion): View
     {
-        return view('admin.criteria.show', compact('criterion'));
+        return $this->edit($criterion);
     }
 
     /**
@@ -81,10 +81,10 @@ class CriterionController extends Controller
             'text' => ['required', 'string', 'max:500', Rule::unique('criteria')->ignore($criterion->id)],
             'category' => ['required', Rule::in(['formulacion', 'opciones', 'argumentacion', 'bibliografia'])],
             'sort_order' => 'required|integer',
-            'is_active' => 'nullable|boolean',
+            'is_active' => 'sometimes|in:0,1,on,off',
         ]);
 
-        $validated['is_active'] = $request->has('is_active');
+        $validated['is_active'] = $request->boolean('is_active');
 
         $criterion->update($validated);
 

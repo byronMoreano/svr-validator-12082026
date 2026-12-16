@@ -20,7 +20,7 @@
                         </div>
                         <div class="mb-4">
                             <label for="is_active" class="flex items-center">
-                                <x-checkbox id="is_active" name="is_active" :checked="old('is_active', $career->is_active)" />
+                                <x-checkbox id="is_active" name="is_active" value="1" :checked="old('is_active', $career->is_active)" />
                                 <span class="ms-2 text-sm text-gray-600">Activa</span>
                             </label>
                         </div>

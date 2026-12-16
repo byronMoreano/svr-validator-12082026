@@ -162,12 +162,16 @@ class PromptController extends Controller
             'description' => 'nullable|string',
             'ai_engine' => ['required', Rule::in(['chatgpt', 'gemini'])],
             'content' => 'required|string|min:50',
-            'is_active' => 'sometimes|boolean',
             'status' => ['required', Rule::in(['pending_review', 'active', 'rejected'])],
             'review_feedback' => 'nullable|string',
             'decision_reason' => ['nullable', 'string', 'min:10', 'max:2000'],
             'expected_updated_at' => ['required', 'date'],
         ]);
+
+        // La evaluación corresponde al texto y al motor originales.
+        if ($validated['content'] !== $prompt->content || $validated['ai_engine'] !== $prompt->ai_engine) {
+            $validated['status'] = Prompt::STATUS_PENDING_REVIEW;
+        }
 
         if (in_array($validated['status'], [
             Prompt::STATUS_ACTIVE,
@@ -192,9 +196,6 @@ class PromptController extends Controller
             ]);
         }
 
-        // Convertimos el 'sometimes' a un valor booleano explícito
-        $validated['is_active'] = $request->has('is_active');
-
         if ($validated['status'] === Prompt::STATUS_PENDING_REVIEW) {
             $validated['is_active'] = false;
             $validated['review_outcome'] = null;
@@ -205,6 +206,8 @@ class PromptController extends Controller
             $validated['safety_passed'] = null;
             $validated['last_validation_error'] = null;
             $validated['submitted_at'] = now();
+            $validated['validation_attempts'] = 0;
+            $validated['last_validation_at'] = null;
         } elseif ($validated['status'] === Prompt::STATUS_ACTIVE) {
             $validated['is_active'] = true;
             $validated['review_outcome'] = Prompt::OUTCOME_APPROVED;
@@ -225,6 +228,13 @@ class PromptController extends Controller
             $lockedPrompt = Prompt::query()->lockForUpdate()->findOrFail($prompt->id);
             $this->ensureCurrentVersion($lockedPrompt, $validated['expected_updated_at']);
 
+            if ($validated['status'] !== Prompt::STATUS_PENDING_REVIEW) {
+                abort_if($validated['content'] !== $lockedPrompt->content ||
+                    $validated['ai_engine'] !== $lockedPrompt->ai_engine, 409);
+            }
+            if ($validated['status'] === Prompt::STATUS_ACTIVE) {
+                abort_unless($lockedPrompt->safety_passed && $this->passesKnowledgeAlignment($lockedPrompt), 409);
+            }
             $before = $this->auditSnapshot($lockedPrompt);
             $reason = $validated['decision_reason'] ?? null;
 
@@ -321,6 +331,7 @@ class PromptController extends Controller
         DB::transaction(function () use ($prompt, $validated): void {
             $lockedPrompt = Prompt::query()->lockForUpdate()->findOrFail($prompt->id);
             $this->ensureCurrentVersion($lockedPrompt, $validated['expected_updated_at']);
+            abort_unless($lockedPrompt->safety_passed && $this->passesKnowledgeAlignment($lockedPrompt), 409);
             $before = $this->auditSnapshot($lockedPrompt);
 
             $lockedPrompt->update([
@@ -392,6 +403,7 @@ class PromptController extends Controller
         DB::transaction(function () use ($prompt, $validated): void {
             $lockedPrompt = Prompt::query()->lockForUpdate()->findOrFail($prompt->id);
             $this->ensureCurrentVersion($lockedPrompt, $validated['expected_updated_at']);
+            abort_if($lockedPrompt->is_active, 409);
             $before = $this->auditSnapshot($lockedPrompt);
 
             $lockedPrompt->update([

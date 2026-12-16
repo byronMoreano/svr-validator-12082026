@@ -30,7 +30,9 @@ class CriteriaUploadController extends Controller
             'criteria_file' => 'required|file|mimes:csv,txt|max:2048',
         ]);
 
+        ProcessCriteriaCsv::parse($validated['criteria_file']->get());
         $path = $validated['criteria_file']->store('criteria-uploads');
+        abort_if($path === false, 500, 'No se pudo guardar el archivo de criterios.');
         ProcessCriteriaCsv::dispatch($path, Auth::id());
 
         return redirect()->route('dashboard')->with('status', 'Archivo de criterios recibido. Se está procesando en segundo plano.');
@@ -41,10 +43,6 @@ class CriteriaUploadController extends Controller
      */
     public function downloadTemplate(): StreamedResponse
     {
-        $filePath = 'public/templates/plantilla_criterios.csv';
-        if (!Storage::exists($filePath)) {
-            abort(404, 'Archivo de plantilla no encontrado.');
-        }
-        return Storage::download($filePath, 'plantilla_criterios.csv');
+        return \App\Services\CsvTemplates::download('criterios');
     }
 }

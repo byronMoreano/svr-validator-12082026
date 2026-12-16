@@ -45,20 +45,19 @@ class ReportController extends Controller
             ->get();
 
         // --- 4. Tasa de Desacuerdo IA vs. Humano (Gráfico de Barras) ---
-        $totalValidationsByEngine = Validation::where('status', 'completado')
-            ->select('ai_engine', DB::raw('count(*) as total'))
-            ->groupBy('ai_engine')
-            ->pluck('total', 'ai_engine');
-
-        $disagreementsByEngine = ValidationDisagreement::query()
-            ->select('ai_engine', DB::raw('count(*) as disagreements'))
-            ->groupBy('ai_engine')
-            ->pluck('disagreements', 'ai_engine');
-
-        $disagreementRate = $disagreementsByEngine->map(function ($disagreements, $engine) use ($totalValidationsByEngine) {
-            $total = $totalValidationsByEngine->get($engine, 1); // Evitar división por cero
-            return round(($disagreements / $total) * 100, 2);
-        });
+        // La discrepancia identifica pregunta y motor, no la ejecución de IA.
+        $disagreementRate = Validation::query()
+            ->where('validations.status', 'completado')
+            ->whereNotNull('validations.ai_engine')
+            ->leftJoin('validation_disagreements as d', function ($join) {
+                $join->on('d.question_id', '=', 'validations.question_id')
+                    ->on('d.ai_engine', '=', 'validations.ai_engine');
+            })
+            ->groupBy('validations.ai_engine')
+            ->selectRaw('validations.ai_engine, count(distinct validations.question_id) as total,
+                count(distinct d.question_id) as disputed')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->ai_engine => round(100 * $row->disputed / $row->total, 2)]);
 
         // --- 5. Top Criterios Problemáticos (Tabla) ---
         $topDisagreeingCriteria = ValidationDisagreement::query()

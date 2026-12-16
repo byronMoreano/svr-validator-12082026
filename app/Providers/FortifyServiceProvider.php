@@ -38,6 +38,7 @@ class FortifyServiceProvider extends ServiceProvider
      */
 public function boot(): void
     {
+        Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
         Fortify::updateUserProfileInformationUsing(UpdateUserProfileInformation::class);
 

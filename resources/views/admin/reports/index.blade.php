@@ -36,7 +36,7 @@
                     </div>
                     <!-- Gráfico de Tasa de Desacuerdo -->
                     <div class="bg-white p-6 rounded-lg shadow-lg">
-                        <h3 class="font-semibold mb-4">Tasa de Desacuerdo IA vs. Humano (%)</h3><canvas
+                        <h3 class="font-semibold mb-4">Preguntas con al menos un desacuerdo por motor (%)</h3><canvas
                             id="disagreementChart"></canvas>
                     </div>
                 </div>

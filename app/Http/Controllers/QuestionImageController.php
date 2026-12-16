@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class QuestionImageController extends Controller
 {
+    use \Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+
     public function store(
         Request $request,
         Question $question,
@@ -68,17 +70,25 @@ class QuestionImageController extends Controller
             ]);
         }
 
-        $service->storeStemImage(
-            $question,
-            $file,
-            $validated['alt_text'] ?? null,
-            $validated['caption'] ?? null,
-            $validated['sort_order'] ?? null,
-            [
-                'modality' => $validated['modality'] ?? null,
-                'source' => 'question_image_controller',
-            ]
-        );
+        try {
+            $service->storeStemImage(
+                $question,
+                $file,
+                $validated['alt_text'] ?? null,
+                $validated['caption'] ?? null,
+                $validated['sort_order'] ?? null,
+                [
+                    'modality' => $validated['modality'] ?? null,
+                    'source' => 'question_image_controller',
+                ]
+            );
+        } catch (\RuntimeException $e) {
+            report($e);
+
+            return back()->withErrors([
+                'media' => 'No se pudo procesar el archivo. Compruebe el formato y el contenido. Si persiste, avise al administrador.',
+            ]);
+        }
 
         return back()->with(
             'status',

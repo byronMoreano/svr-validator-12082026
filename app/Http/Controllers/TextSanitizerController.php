@@ -91,7 +91,11 @@ class TextSanitizerController extends Controller
      */
     private function sanitizeText(string $text): string
     {
-        // ... (La lógica de limpieza que ya tenemos no cambia)
-        return $text; // Placeholder
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\x{FEFF}\x{200B}]/u', '', $text);
+        $text = preg_replace('/\h+/u', ' ', $text);
+        $text = preg_replace('/ *\n */u', "\n", $text);
+
+        return trim(preg_replace('/\n{3,}/', "\n\n", $text));
     }
 }

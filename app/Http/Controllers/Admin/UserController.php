@@ -65,10 +65,10 @@ class UserController  extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'role' => ['required', Rule::in(['autor', 'validador', 'administrador', 'tester', 'tecnico', 'jefe_carrera'])],
+            'role' => ['required', 'string', Rule::in(['autor', 'validador', 'administrador', 'tester', 'tecnico', 'jefe_carrera'])],
             'email' => [
                 'required', 'string', 'email', 'max:255', 'unique:users',
-                new AllowedDomainForRole($request->input('role')),
+                new AllowedDomainForRole(is_string($request->input('role')) ? $request->input('role') : ''),
             ],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'career_id' => 'nullable|integer|exists:careers,id',
@@ -79,7 +79,7 @@ class UserController  extends Controller
             'email' => $validated['email'],
             'role' => $validated['role'],
             'password' => Hash::make($validated['password']),
-            'career_id' => $validated['career_id'], 
+            'career_id' => $validated['career_id'] ?? null,
         ]);
 
         return redirect()->route('admin.users.index')->with('status', 'Usuario creado exitosamente.');
@@ -94,8 +94,7 @@ class UserController  extends Controller
      */
     public function show(User $user): View
     {
-        // Mostramos la vista de edición directamente, ya que es más útil para un admin.
-        return view('admin.users.edit', compact('user'));
+        return $this->edit($user);
     }
 
     /**
@@ -128,11 +127,11 @@ class UserController  extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'role' => ['required', Rule::in(['autor', 'validador', 'administrador', 'tester', 'tecnico', 'jefe_carrera'])],
+            'role' => ['required', 'string', Rule::in(['autor', 'validador', 'administrador', 'tester', 'tecnico', 'jefe_carrera'])],
             'email' => [
                 'required', 'string', 'email', 'max:255',
                 Rule::unique('users')->ignore($user->id),
-                new AllowedDomainForRole($request->input('role')),
+                new AllowedDomainForRole(is_string($request->input('role')) ? $request->input('role') : ''),
             ],
             'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
             'career_id' => 'nullable|integer|exists:careers,id',
@@ -142,7 +141,7 @@ class UserController  extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'role' => $validated['role'],
-            'career_id' => $validated['career_id'], 
+            'career_id' => $validated['career_id'] ?? null,
         ]);
 
         if (!empty($validated['password'])) {

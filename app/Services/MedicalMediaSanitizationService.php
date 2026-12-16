@@ -117,6 +117,9 @@ class MedicalMediaSanitizationService
             throw new RuntimeException('No fue posible leer la imagen para sanitizarla.');
         }
 
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagepng')) {
+            throw new RuntimeException('Se necesita GD con soporte PNG o Imagick para procesar imágenes.');
+        }
         $image = @imagecreatefromstring($raw);
 
         if ($image === false) {

@@ -23,7 +23,11 @@ class DeleteUser implements DeletesUsers
     public function delete(User $user): void
     {
         DB::transaction(function () use ($user) {
-            $this->deleteTeams($user);
+            if (\Laravel\Jetstream\Jetstream::hasTeamFeatures()
+                && \Illuminate\Support\Facades\Schema::hasTable("teams")
+                && \Illuminate\Support\Facades\Schema::hasTable("team_user")) {
+                $this->deleteTeams($user);
+            }
             $user->deleteProfilePhoto();
             $user->tokens->each->delete();
             $user->delete();

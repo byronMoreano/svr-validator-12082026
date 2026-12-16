@@ -92,10 +92,11 @@ Codificación:           Guarda el archivo con codificación UTF-8 para asegurar
      */
     public function downloadQuestionsTemplate(): StreamedResponse
     {
-        $filePath = 'public/templates/plantilla_preguntas.csv';
-        if (!Storage::exists($filePath)) {
-            abort(404, 'Archivo de plantilla no encontrado.');
-        }
-        return Storage::download($filePath, 'plantilla_preguntas.csv');
+        return \App\Services\CsvTemplates::download('preguntas');
+    }
+
+    public function downloadCriteriaTemplate(): StreamedResponse
+    {
+        return \App\Services\CsvTemplates::download('criterios');
     }
 }

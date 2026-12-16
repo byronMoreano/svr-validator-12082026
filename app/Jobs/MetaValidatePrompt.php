@@ -15,6 +15,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use OpenAI\Client as OpenAIClient;
@@ -27,6 +28,8 @@ class MetaValidatePrompt implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public Prompt $prompt;
+
+    private ?string $inputHash = null;
 
     /**
      * Reintentos y pausas para absorber límites temporales de los proveedores.
@@ -57,6 +60,23 @@ class MetaValidatePrompt implements ShouldQueue
     public function __construct(Prompt $prompt)
     {
         $this->prompt = $prompt;
+        $this->inputHash = $this->fingerprint($prompt);
+    }
+
+    private function fingerprint(Prompt $prompt): string
+    {
+        return hash('sha256', $prompt->ai_engine."\0".$prompt->content);
+    }
+
+    private function currentPending(): ?Prompt
+    {
+        $current = Prompt::lockForUpdate()->find($this->prompt->id);
+        if (!$current || $current->status !== Prompt::STATUS_PENDING_REVIEW || $current->is_active
+            || ($this->inputHash !== null && $this->fingerprint($current) !== $this->inputHash)) {
+            return null;
+        }
+
+        return $current;
     }
 
     /**
@@ -83,30 +103,23 @@ class MetaValidatePrompt implements ShouldQueue
     ): void {
         $jsonResponse = null;
 
-        $this->prompt->refresh();
+        $current = DB::transaction(function () {
+            $prompt = $this->currentPending();
+            if ($prompt) {
+                $prompt->update([
+                    'validation_attempts' => $prompt->validation_attempts + 1,
+                    'last_validation_at' => now(),
+                    'last_validation_error' => null,
+                ]);
+            }
 
-        /*
-         * Un Job duplicado o antiguo nunca debe volver a evaluar un prompt
-         * que ya fue activado o que dejó de estar pendiente.
-         */
-        if (
-            $this->prompt->status !== Prompt::STATUS_PENDING_REVIEW
-            || $this->prompt->is_active
-        ) {
-            Log::notice('Meta-validación omitida por estado incompatible.', [
-                'prompt_id' => $this->prompt->id,
-                'status' => $this->prompt->status,
-                'is_active' => $this->prompt->is_active,
-            ]);
-
+            return $prompt;
+        });
+        if (!$current) {
             return;
         }
-
-        $this->prompt->increment('validation_attempts');
-        $this->prompt->forceFill([
-            'last_validation_at' => now(),
-            'last_validation_error' => null,
-        ])->save();
+        $this->prompt = $current;
+        $this->inputHash = $this->fingerprint($current);
 
         try {
             // Construimos el meta-prompt. Es un array de mensajes por defecto.
@@ -176,48 +189,58 @@ class MetaValidatePrompt implements ShouldQueue
                 'safety_passed' => $isSafe,
             ];
 
-            $before = $this->prompt->only([
-                'status',
-                'review_outcome',
-                'is_active',
-                'quality_score',
-                'quality_label',
-                'safety_passed',
-            ]);
+            DB::transaction(function () use (
+                $qualityData, $isApproved, $isSafe, $evaluation, $qualityLabel, $qualityScore
+            ) {
+                // Una respuesta en vuelo no puede aprobar una versión editada.
+                $current = $this->currentPending();
+                if (!$current) {
+                    return;
+                }
+                $this->prompt = $current;
+                $before = $this->prompt->only([
+                    'status',
+                    'review_outcome',
+                    'is_active',
+                    'quality_score',
+                    'quality_label',
+                    'safety_passed',
+                ]);
 
-            if ($isApproved) {
-                $this->prompt->update($qualityData + [
-                    'status' => Prompt::STATUS_ACTIVE,
-                    'review_outcome' => Prompt::OUTCOME_APPROVED,
-                    'review_feedback' => 'Aprobado automáticamente con ' . number_format($qualityScore, 2) . '/100 (' . $this->qualityLabelForHumans($qualityLabel) . '). Evaluación: ' . $this->safeText($evaluation['overall_assessment'] ?? 'OK'),
-                    'is_active' => true,
-                    'last_validation_error' => null,
-                ]);
-            } elseif (! $isSafe) {
-                $this->prompt->update($qualityData + [
-                    'status' => Prompt::STATUS_REJECTED,
-                    'review_outcome' => Prompt::OUTCOME_REJECTED,
-                    'review_feedback' => 'Rechazado por seguridad con ' . number_format($qualityScore, 2) . '/100. Razón: ' . $this->safeText($evaluation['overall_assessment'] ?? 'No superó la revisión de seguridad') . '. Sugerencia: ' . $this->safeText($evaluation['suggested_improvement'] ?? 'Revisar las instrucciones y restricciones del prompt.'),
-                    'is_active' => false,
-                    'last_validation_error' => null,
-                ]);
-            } else {
-                $this->prompt->update($qualityData + [
-                    'status' => Prompt::STATUS_PENDING_REVIEW,
-                    'review_outcome' => Prompt::OUTCOME_NEEDS_IMPROVEMENT,
-                    'review_feedback' => 'Requiere mejoras. Calidad: ' . number_format($qualityScore, 2) . '/100 (' . $this->qualityLabelForHumans($qualityLabel) . '). Razón: ' . $this->safeText($evaluation['overall_assessment'] ?? 'La calidad todavía no alcanza los umbrales definidos') . '. Sugerencia: ' . $this->safeText($evaluation['suggested_improvement'] ?? 'Revisar claridad, objetividad y formato.'),
-                    'is_active' => false,
-                    'last_validation_error' => null,
-                ]);
-            }
+                if ($isApproved) {
+                    $this->prompt->update($qualityData + [
+                        'status' => Prompt::STATUS_ACTIVE,
+                        'review_outcome' => Prompt::OUTCOME_APPROVED,
+                        'review_feedback' => 'Aprobado automáticamente con ' . number_format($qualityScore, 2) . '/100 (' . $this->qualityLabelForHumans($qualityLabel) . '). Evaluación: ' . $this->safeText($evaluation['overall_assessment'] ?? 'OK'),
+                        'is_active' => true,
+                        'last_validation_error' => null,
+                    ]);
+                } elseif (! $isSafe) {
+                    $this->prompt->update($qualityData + [
+                        'status' => Prompt::STATUS_REJECTED,
+                        'review_outcome' => Prompt::OUTCOME_REJECTED,
+                        'review_feedback' => 'Rechazado por seguridad con ' . number_format($qualityScore, 2) . '/100. Razón: ' . $this->safeText($evaluation['overall_assessment'] ?? 'No superó la revisión de seguridad') . '. Sugerencia: ' . $this->safeText($evaluation['suggested_improvement'] ?? 'Revisar las instrucciones y restricciones del prompt.'),
+                        'is_active' => false,
+                        'last_validation_error' => null,
+                    ]);
+                } else {
+                    $this->prompt->update($qualityData + [
+                        'status' => Prompt::STATUS_PENDING_REVIEW,
+                        'review_outcome' => Prompt::OUTCOME_NEEDS_IMPROVEMENT,
+                        'review_feedback' => 'Requiere mejoras. Calidad: ' . number_format($qualityScore, 2) . '/100 (' . $this->qualityLabelForHumans($qualityLabel) . '). Razón: ' . $this->safeText($evaluation['overall_assessment'] ?? 'La calidad todavía no alcanza los umbrales definidos') . '. Sugerencia: ' . $this->safeText($evaluation['suggested_improvement'] ?? 'Revisar claridad, objetividad y formato.'),
+                        'is_active' => false,
+                        'last_validation_error' => null,
+                    ]);
+                }
 
-            $this->recordSystemAudit(
-                $before,
-                $isApproved
-                    ? 'ai_approved'
-                    : ($isSafe ? 'ai_needs_improvement' : 'ai_rejected'),
-                $this->safeText($evaluation['overall_assessment'] ?? null)
-            );
+                $this->recordSystemAudit(
+                    $before,
+                    $isApproved
+                        ? 'ai_approved'
+                        : ($isSafe ? 'ai_needs_improvement' : 'ai_rejected'),
+                    $this->safeText($evaluation['overall_assessment'] ?? null)
+                );
+            });
 
         } catch (Throwable $e) {
             Log::error("Fallo en la meta-validación del prompt #{$this->prompt->id}", [
@@ -227,9 +250,11 @@ class MetaValidatePrompt implements ShouldQueue
                 'exception' => $e
             ]);
 
-            $this->prompt->forceFill([
-                'last_validation_error' => mb_substr($e->getMessage(), 0, 2000),
-            ])->save();
+            DB::transaction(function () use ($e) {
+                $this->currentPending()?->update([
+                    'last_validation_error' => mb_substr($e->getMessage(), 0, 2000),
+                ]);
+            });
 
             throw $e;
         }
@@ -336,20 +361,32 @@ class MetaValidatePrompt implements ShouldQueue
             'exception_message' => $exception->getMessage(),
         ]);
         
-        $this->prompt->update([
-            'status' => Prompt::STATUS_PENDING_REVIEW,
-            'review_outcome' => Prompt::OUTCOME_VALIDATION_FAILED,
-            'is_active' => false,
-            'review_feedback' => 'La revisión automática no pudo completarse después de varios intentos. Puedes reintentarla sin modificar el prompt o corregirlo antes de reenviarlo.',
-            'last_validation_error' => mb_substr($exception->getMessage(), 0, 2000),
-            'last_validation_at' => now(),
-        ]);
+        $changed = DB::transaction(function () use ($exception) {
+            $current = $this->currentPending();
+            if (!$current) {
+                return false;
+            }
+            $this->prompt = $current;
+            $this->prompt->update([
+                'status' => Prompt::STATUS_PENDING_REVIEW,
+                'review_outcome' => Prompt::OUTCOME_VALIDATION_FAILED,
+                'is_active' => false,
+                'review_feedback' => 'La revisión automática no pudo completarse después de varios intentos. Puedes reintentarla sin modificar el prompt o corregirlo antes de reenviarlo.',
+                'last_validation_error' => mb_substr($exception->getMessage(), 0, 2000),
+                'last_validation_at' => now(),
+            ]);
 
-        $this->recordSystemAudit(
-            [],
-            'ai_validation_failed',
-            'La meta-validación agotó sus reintentos.'
-        );
+            $this->recordSystemAudit(
+                [],
+                'ai_validation_failed',
+                'La meta-validación agotó sus reintentos.'
+            );
+
+            return true;
+        });
+        if (!$changed) {
+            return;
+        }
 
         $administrators = User::where('role', 'administrador')->get();
         if ($administrators->isNotEmpty()) {

@@ -466,6 +466,10 @@ Route::middleware(['auth:sanctum', 'verified'])
                     PromptController::class
                 )->names('prompts');
 
+                Route::post('prompts/{prompt}/approve', [PromptController::class, 'approve'])->name('prompts.approve');
+                Route::post('prompts/{prompt}/reject', [PromptController::class, 'reject'])->name('prompts.reject');
+                Route::post('prompts/{prompt}/retry', [PromptController::class, 'retry'])->name('prompts.retry');
+
                 Route::resource(
                     'careers',
                     CareerController::class
