@@ -2,10 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Models\Prompt;
 use App\Models\Question;
 use App\Models\User;
 use App\Notifications\BatchValidationComplete;
 use App\Notifications\BatchValidationFailed;
+use App\Services\BatchQuestionFile;
 use Illuminate\Bus\Batch;
 use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
@@ -18,7 +20,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
-use League\Csv\Reader;
 use RuntimeException;
 use Throwable;
 
@@ -41,15 +42,6 @@ class ProcessBatchFile implements ShouldQueue
         'gemini',
     ];
 
-    private const REQUIRED_HEADERS = [
-        'stem',
-        'opcion_a',
-        'opcion_b',
-        'opcion_c',
-        'opcion_d',
-        'correcta',
-    ];
-
     public function __construct(
         public string $filePath,
         public ?int $userId,
@@ -63,8 +55,8 @@ class ProcessBatchFile implements ShouldQueue
     {
         $user = User::query()->find($this->userId);
 
-        if ($user === null) {
-            Log::error('Usuario no encontrado para procesamiento Batch.', [
+        if (!$user || !$user->activo || $user->role !== 'autor') {
+            Log::error('El autor del lote ya no está habilitado.', [
                 'user_id' => $this->userId,
                 'file_path' => $this->filePath,
             ]);
@@ -89,42 +81,20 @@ class ProcessBatchFile implements ShouldQueue
                 $this->filePath
             );
 
-            $csv = Reader::createFromPath(
-                $absolutePath,
-                'r'
-            );
-
-            /*
-            |--------------------------------------------------------------------------
-            | En realidad estamos procesando TSV
-            |--------------------------------------------------------------------------
-            */
-
-            $csv->setDelimiter("\t");
-
-            $csv->setHeaderOffset(0);
-
-            $this->validateHeaders(
-                $csv->getHeader()
-            );
+            if ($this->prompt_id !== null && !Prompt::whereKey($this->prompt_id)
+                ->where('status', Prompt::STATUS_ACTIVE)->where('is_active', true)
+                ->where('ai_engine', $engine)->exists()) {
+                throw new InvalidArgumentException('El prompt ya no está activo para este motor.');
+            }
 
             $jobs = [];
-
             $createdQuestions = 0;
-
-            $rowNumber = 1;
-
-            foreach ($csv->getRecords() as $record) {
-                $rowNumber++;
-
-                if ($this->isEmptyRecord($record)) {
-                    continue;
-                }
-
+            foreach (BatchQuestionFile::records($absolutePath) as $rowNumber => $record) {
                 try {
                     $question = $this->createQuestionFromRecord(
                         record: $record,
-                        rowNumber: $rowNumber
+                        rowNumber: $rowNumber,
+                        careerId: $user->career_id
                     );
 
                     /*
@@ -300,12 +270,14 @@ class ProcessBatchFile implements ShouldQueue
      */
     private function createQuestionFromRecord(
         array $record,
-        int $rowNumber
+        int $rowNumber,
+        ?int $careerId = null
     ): Question {
         return DB::transaction(
             function () use (
                 $record,
-                $rowNumber
+                $rowNumber,
+                $careerId
             ): Question {
                 $stem = trim(
                     (string) ($record['stem'] ?? '')
@@ -368,6 +340,7 @@ class ProcessBatchFile implements ShouldQueue
 
                 $questionData = [
                     'author_id' => $this->userId,
+                    'career_id' => $careerId,
 
                     'status' => 'en_validacion_ai',
 
@@ -460,56 +433,6 @@ class ProcessBatchFile implements ShouldQueue
                 return $question;
             }
         );
-    }
-
-    /**
-     * Comprueba que el TSV contiene las columnas mínimas.
-     *
-     * @param array<int, string> $headers
-     */
-    private function validateHeaders(
-        array $headers
-    ): void {
-        $normalizedHeaders = array_map(
-            static fn (string $header): string =>
-                mb_strtolower(
-                    trim($header)
-                ),
-            $headers
-        );
-
-        $missingHeaders = array_diff(
-            self::REQUIRED_HEADERS,
-            $normalizedHeaders
-        );
-
-        if ($missingHeaders !== []) {
-            throw new InvalidArgumentException(
-                'El archivo no contiene las columnas requeridas: '
-                . implode(
-                    ', ',
-                    $missingHeaders
-                )
-            );
-        }
-    }
-
-    /**
-     * Determina si una fila está completamente vacía.
-     */
-    private function isEmptyRecord(
-        array $record
-    ): bool {
-        foreach ($record as $value) {
-            if (
-                $value !== null
-                && trim((string) $value) !== ''
-            ) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

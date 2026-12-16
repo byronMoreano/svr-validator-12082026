@@ -24,7 +24,7 @@
             {{-- Usamos un contenedor interno más estrecho para el formulario, mejorando la legibilidad --}}
             <div class="max-w-4xl mx-auto">
                 
-                <form action="{{ route('questions.batch.store') }}" method="POST" enctype="multipart/form-data" class="bg-white overflow-hidden shadow-xl sm:rounded-lg">
+                <form x-data="{ engine: 'chatgpt', prompt: '' }" action="{{ route('questions.batch.store') }}" method="POST" enctype="multipart/form-data" class="bg-white overflow-hidden shadow-xl sm:rounded-lg">
                     {{-- El formulario ahora es la tarjeta principal --}}
                     @csrf
                     
@@ -44,7 +44,7 @@
                         <div class="p-6 border rounded-lg bg-gray-50">
                             <h3 class="text-lg font-medium text-gray-900">Instrucciones para el Archivo</h3>
                             <p class="mt-2 text-sm text-gray-600">
-                                Por favor, asegúrate de que tu archivo esté en formato <strong class="font-semibold">CSV</strong> y codificado en **UTF-8**.
+                                Por favor, asegúrate de que tu archivo esté en formato <strong class="font-semibold">CSV</strong> y codificado en UTF-8.
                                 La primera fila debe ser la cabecera y contener exactamente las siguientes columnas (el orden no importa):
                             </p>
                             <div class="mt-3 bg-gray-200 p-2 rounded-md text-xs font-mono text-gray-700 overflow-x-auto">
@@ -58,16 +58,25 @@
                         {{-- Campo para subir el archivo --}}
                         <div class="space-y-2">
                             <x-label for="reactivos_file" value="1. Seleccionar Archivo CSV" class="text-lg font-semibold"/>
-                            <x-input id="reactivos_file" name="reactivos_file" type="file" class="block w-full border-gray-300 rounded-md file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" required accept=".csv, text/csv" />
+                            <x-input id="reactivos_file" name="reactivos_file" type="file" class="block w-full border-gray-300 rounded-md file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" required accept=".csv,.txt,.tsv,text/csv,text/tab-separated-values" />
                             <p class="text-xs text-gray-500">Tamaño máximo del archivo: 10MB.</p>
                         </div>
                         
                         {{-- Campo para seleccionar el motor de IA --}}
                         <div class="space-y-2">
                             <x-label for="ai_engine" value="2. Motor de IA para la Validación" class="text-lg font-semibold"/>
-                            <select name="ai_engine" id="ai_engine" class="block w-full mt-1 border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                                <option value="chatgpt">ChatGPT (GPT-4)</option>
-                                <option value="gemini">Gemini Pro</option>
+                            <select x-model="engine" @change="prompt = ''" name="ai_engine" id="ai_engine" class="block w-full mt-1 border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                <option value="chatgpt">ChatGPT</option>
+                                <option value="gemini">Gemini</option>
+                            </select>
+                        </div>
+                        <div class="space-y-2">
+                            <x-label for="prompt_id" value="3. Prompt de validación" />
+                            <select id="prompt_id" name="prompt_id" x-model="prompt" class="block w-full rounded-md border-gray-300">
+                                <option value="">Prompt predeterminado</option>
+                                @foreach ($prompts as $item)
+                                    <option value="{{ $item->id }}" x-bind:disabled="engine !== '{{ $item->ai_engine }}'">{{ $item->name }} ({{ $item->ai_engine }})</option>
+                                @endforeach
                             </select>
                         </div>
                     </div>
